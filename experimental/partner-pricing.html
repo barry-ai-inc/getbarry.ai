@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner pricing · Barry for MSPs</title>
+<meta name="description" content="Barry partner pricing: one list price per device, seat or live agent, your margin from 20% to 35%, monthly billing in euros, and usage credits with a cap you set per client.">
+<link rel="icon" href="assets/img/barry-monogram.png">
+<link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v=27">
+<link rel="stylesheet" href="msp.css?v=2">
+</head>
+<body data-page="partner-pricing">
+<main id="main">
+
+<section class="page-hero">
+  <div class="glow e" style="width:520px;height:420px;right:-140px;top:20px"></div>
+  <div class="wrap rel">
+    <span class="crumb"><a href="partners.html">Barry for partners</a><span data-i="chevron"></span>Partner pricing</span>
+    <div class="page-hero-grid">
+      <h1 class="h-page rv">One price per unit. Your margin on top.</h1>
+      <div class="rv d1"><p class="lead">Each product has a monthly list price per device, seat or live agent. You buy at list minus your partner margin, set your own price for each client, and bill them through your PSA. No setup fees and no minimum term.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="m-sec" style="padding-top:56px">
+  <div class="wrap">
+    <div class="card m-tw rv">
+      <table class="m-table" aria-label="Product prices">
+        <thead><tr><th>Product</th><th>Charged per</th><th class="n">List price a month</th><th class="n">You pay at Registered (20%)</th><th class="n">You pay at Gold (30%)</th><th>Needs</th></tr></thead>
+        <tbody>
+          <tr><td><b>Barry Shield</b><small>AI safety</small></td><td>Device with Shield installed</td><td class="n">€4.00</td><td class="n">€3.20</td><td class="n">€2.80</td><td>Nothing else</td></tr>
+          <tr><td><b>Barry Monitor</b><small>AI readiness</small></td><td>Seat with Monitor installed</td><td class="n">€9.00</td><td class="n">€7.20</td><td class="n">€6.30</td><td>Nothing else</td></tr>
+          <tr><td><b>Barry RL</b><small>Tested AI agents</small></td><td>Agent live in the client's systems</td><td class="n">€450</td><td class="n">€360</td><td class="n">€315</td><td>Barry Monitor</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="m-note">Devices and seats are counted on the first day of each month. An agent is charged for the days it is live. Agents that are still practising in a test lab cost nothing per month. Prices exclude VAT.</p>
+  </div>
+</section>
+
+<section class="m-sec tight">
+  <div class="wrap">
+    <div class="m-head"><div><span class="label">Estimate a client</span><h2>What one client earns you.</h2></div><p>Change the numbers to match a client you have in mind. The estimate uses list prices. If you charge more, the difference is yours too.</p></div>
+    <div class="m-two m-calc">
+      <div class="card m-card rv" id="calc">
+        <label class="pr-field"><span>Devices with Shield</span><input id="c-dev" type="number" min="0" step="5" value="50" inputmode="numeric"></label>
+        <label class="pr-field"><span>Seats with Monitor</span><input id="c-seat" type="number" min="0" step="5" value="50" inputmode="numeric"></label>
+        <label class="pr-field"><span>Live agents</span><input id="c-ag" type="number" min="0" step="1" value="2" inputmode="numeric"></label>
+        <label class="pr-field"><span>Your partner tier</span>
+          <select id="c-tier"><option value="0.20">Registered · 20%</option><option value="0.25">Silver · 25%</option><option value="0.30" selected>Gold · 30%</option><option value="0.35">Platinum · 35%</option></select></label>
+      </div>
+      <div class="card m-tw rv d1">
+        <table class="m-table" aria-live="polite">
+          <thead><tr><th></th><th class="n">Client pays (list)</th><th class="n">You pay Barry</th><th class="n">Your margin</th></tr></thead>
+          <tbody id="c-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="m-sec alt" id="credits">
+  <div class="wrap">
+    <div class="m-head"><div><span class="label">Usage credits</span><h2>Credits pay for building, not for watching.</h2></div><p>Collecting data and everything in Shield never use credits. Credits pay for the work Barry does on top: updating the Blueprint, mapping processes, building test labs and agents, and answering questions from AI tools like Claude or ChatGPT.</p></div>
+    <div class="m-two">
+      <div class="card m-tw rv">
+        <table class="m-table" aria-label="What uses credits">
+          <thead><tr><th>What Barry does</th><th class="n">Credits</th><th class="n">At €0.10 a credit</th></tr></thead>
+          <tbody>
+            <tr><td>Answer a question from an AI tool</td><td class="n">1</td><td class="n">€0.10</td></tr>
+            <tr><td>Answer a deep question from an AI tool</td><td class="n">3</td><td class="n">€0.30</td></tr>
+            <tr><td>Update the Blueprint</td><td class="n">25</td><td class="n">€2.50</td></tr>
+            <tr><td>Map a new process</td><td class="n">60</td><td class="n">€6</td></tr>
+            <tr><td>Run a forecast of what agents will do</td><td class="n">120</td><td class="n">€12</td></tr>
+            <tr><td>Build an agent</td><td class="n">1,000</td><td class="n">€100</td></tr>
+            <tr><td>Build a test lab</td><td class="n">2,000</td><td class="n">€200</td></tr>
+            <tr><td>One action by a live agent</td><td class="n">0.5</td><td class="n">€0.05</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card m-card rv d1">
+        <h3>No surprise bills</h3>
+        <ul class="m-list">
+          <li><span data-i="check"></span><span><b>Credits included with Monitor</b><span>3,000 credits a month for clients under 50 seats, and 10,000 for every 250 seats above that. Included credits reset each month.</span></span></li>
+          <li><span data-i="check"></span><span><b>A cap for each client</b><span>You set a monthly credit cap per client. When a client reaches it, Barry pauses building work and tells you. Nothing already live stops.</span></span></li>
+          <li><span data-i="check"></span><span><b>Billed to you, not the client</b><span>Extra credits appear on your monthly invoice by client, so you can pass them on or include them in your price.</span></span></li>
+          <li><span data-i="check"></span><span><b>Credits you buy never expire</b><span>Buy from €10 at any time, for any client.</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="m-sec">
+  <div class="wrap">
+    <div class="m-head"><div><span class="label">Partner programme</span><h2>What every partner gets.</h2></div><p>Your tier depends on the total seats and devices you manage on Barry across all clients. It is reviewed each quarter.</p></div>
+    <div class="m-two">
+      <div class="card m-tw rv">
+        <table class="m-table" aria-label="Partner tiers">
+          <thead><tr><th>Tier</th><th>Seats and devices across clients</th><th class="n">Margin off list</th></tr></thead>
+          <tbody><tr><td>Registered</td><td>Any number</td><td class="n">20%</td></tr><tr><td>Silver</td><td>250 or more</td><td class="n">25%</td></tr><tr><td>Gold</td><td>750 or more</td><td class="n">30%</td></tr><tr><td>Platinum</td><td>3,000 or more</td><td class="n">35%</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card m-card rv d1">
+        <h3>Included at every tier</h3>
+        <ul class="m-list">
+          <li><span data-i="check"></span><span><b>A free licence for your own staff</b><span>Run all three products on your own company first.</span></span></li>
+          <li><span data-i="check"></span><span><b>A demo tenant</b><span>A full sample client to show prospects, like the demo console on this site.</span></span></li>
+          <li><span data-i="check"></span><span><b>Free 14-day Shield assessments</b><span>For any new client, with a findings report under your logo.</span></span></li>
+          <li><span data-i="check"></span><span><b>Deal registration and training</b><span>Register a client so it stays yours. Your technicians get a short course for installs and alerts.</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec-sm" style="padding-top:0"><div class="wrap"><a class="next" href="partner-rollout.html"><div><span class="label">Next</span><b>How a rollout works</b></div><span class="arr"><span data-i="arrow"></span></span></a></div></section>
+<section class="sec" style="padding-top:24px" data-cta></section>
+</main>
+<script src="icons.js?v=15"></script>
+<script src="site.js?v=26"></script>
+<script>
+(() => {
+  const PRICE = { shield: 4, monitor: 9, agent: 450 };
+  const $ = (id) => document.getElementById(id);
+  const eur = (n) => "€" + Math.round(n).toLocaleString("en-US");
+  const draw = () => {
+    const m = +$("c-tier").value, n = (id) => Math.max(0, +$(id).value || 0);
+    const rows = [["Barry Shield", n("c-dev") * PRICE.shield], ["Barry Monitor", n("c-seat") * PRICE.monitor], ["Barry RL", n("c-ag") * PRICE.agent]];
+    const tot = rows.reduce((a, r) => a + r[1], 0);
+    $("c-rows").innerHTML = rows.map(([l, v]) => `<tr><td>${l}</td><td class="n">${eur(v)}</td><td class="n">${eur(v * (1 - m))}</td><td class="n">${eur(v * m)}</td></tr>`).join("")
+      + `<tr class="total"><td>A month<small>${eur(tot * m * 12)} margin a year</small></td><td class="n">${eur(tot)}</td><td class="n">${eur(tot * (1 - m))}</td><td class="n">${eur(tot * m)}</td></tr>`;
+  };
+  ["c-dev", "c-seat", "c-ag", "c-tier"].forEach((id) => $(id).addEventListener("input", draw));
+  draw();
+})();
+</script>
+</body>
+</html>
