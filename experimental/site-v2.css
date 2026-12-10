@@ -1,0 +1,17 @@
+/* V2 design layer for the marketing pages, loaded after site.css.
+   The look of home-v2.html: white page, near-black headings with tight tracking, soft filled
+   cards with 14px corners, pill buttons. index.html (V1 home) and the dashboard do not load it. */
+body { background: #FFFFFF; }
+.nav.solid .nav-bar, .nav .nav-bar { background: rgba(255, 255, 255, .92); }
+.h-page, .hero-h1, .page-hero h1 { font-weight: 500; letter-spacing: -.045em; }
+.h-sec, .sec-head h2 { font-weight: 400; letter-spacing: -.03em; }
+.lead { color: var(--ink-500); }
+.btn { border-radius: 999px; }
+.btn-primary { background: var(--ink-900); }
+.card { background: #F7F5F0; border: 0; box-shadow: none; border-radius: 14px; transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
+a.card:hover, .card.rv:hover { transform: scale(1.01); }
+.frame, .page-hero .frame { border-radius: 18px; overflow: hidden; }
+.glow { display: none; }
+.cta-band { border-radius: 14px; }
+.foot { background: #FFFFFF; }
+.rv { transition-timing-function: cubic-bezier(.22, 1, .36, 1); }

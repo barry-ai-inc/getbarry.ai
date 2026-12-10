@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barry · Dashboard</title>
+<link rel="icon" href="assets/img/barry-monogram.png">
+<link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tokens.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="billing.css?v=6">
+<link rel="stylesheet" href="clinical.css?v=3">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+
+<div class="scrim" id="scrim" data-act="close"></div>
+<aside class="drawer" id="connect" role="dialog" aria-modal="true" aria-labelledby="connect-title" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <span class="eyebrow">MCP · one-click connect</span>
+      <h2 id="connect-title">Connect Barry to your AI</h2>
+      <p>Give Claude, ChatGPT, Cursor or your own agents your company blueprint, or one exact environment.</p>
+    </div>
+    <button class="x" data-act="close" aria-label="Close">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="connect-body"></div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="icons.js?v=16"></script>
+<script src="data.js?v=24"></script>
+<script src="price-list.js?v=3"></script>
+<script src="billing.js?v=12"></script>
+<script src="blueprint.js?v=6"></script>
+<script src="app.js?v=33"></script>
+</body>
+</html>

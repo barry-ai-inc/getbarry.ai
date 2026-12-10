@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request a demo · Barry</title>
+<meta name="description" content="See your company as a blueprint in 30 days. Request a Barry demo and pilot.">
+<link rel="icon" href="assets/img/barry-monogram.png">
+<link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v=27">
+<link rel="stylesheet" href="site-v2.css?v=1">
+</head>
+<body data-page="demo">
+<main id="main">
+<section class="page-hero" style="padding-bottom:120px">
+  <div class="glow c" style="width:560px;height:440px;right:-160px;top:60px"></div>
+  <div class="wrap rel">
+    <div class="split" style="align-items:start">
+      <div class="rv">
+        <span class="kicker"><i></i>30-day pilot</span>
+        <h1 class="h-page" style="margin-top:24px">See your company as a blueprint in 30 days.</h1>
+        <p class="lead" style="margin-top:24px">Tell us a little about your team. We will show you Barry on a sample company, then plan a pilot around the workflows that matter to you.</p>
+        <ul class="ticks" style="margin-top:32px">
+          <li><span data-i="check"></span>Week 1: sensor live and your first blueprint</li>
+          <li><span data-i="check"></span>Weeks 2 to 3: process maps and the top ten opportunities</li>
+          <li><span data-i="check"></span>Week 4: your first RL environment, connected over MCP</li>
+        </ul>
+        <div class="frame" style="margin-top:32px;height:260px"><img src="assets/art/p-finance.webp" alt="" style="object-position:50% 30%"></div>
+      </div>
+      <div class="card rv d1">
+        <form class="form" id="demo-form" novalidate>
+          <div class="two">
+            <label>Name<input name="name" autocomplete="name" required></label>
+            <label>Work email<input name="email" type="email" autocomplete="email" required></label>
+          </div>
+          <div class="two">
+            <label>Company<input name="company" autocomplete="organization" required></label>
+            <label>Team size<select name="size"><option>50 to 250</option><option>250 to 1,000</option><option>1,000 to 5,000</option><option>5,000+</option></select></label>
+          </div>
+          <label>What would you like to automate first?<textarea name="message" placeholder="For example: service ticket updates, invoice matching"></textarea></label>
+          <button class="btn btn-coral" type="submit">Request a demo <span data-i="arrow"></span></button>
+          <p class="note">This is a concept site: the form is not connected and nothing is sent or stored.</p>
+        </form>
+        <div class="form-done" id="demo-done" tabindex="-1" hidden>
+          <span class="ic s"><span data-i="check"></span></span>
+          <h3 style="font-size:24px">Thanks, that is everything we need.</h3>
+          <p class="muted" style="margin-top:8px">In the live site this would reach the Barry team. For now, explore the sample dashboard.</p>
+          <a class="btn btn-primary" href="dashboard.html" style="margin-top:24px">Open the dashboard <span data-i="arrow"></span></a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<script src="icons.js"></script>
+<script src="site.js?v=27"></script>
+</body>
+</html>
