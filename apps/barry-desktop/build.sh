@@ -13,6 +13,8 @@ swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
   Sources/*.swift -o "$APP/Contents/MacOS/Barry"
 
 echo "› Bundling"
+# Shared design tokens (design/DESIGN.md): always bundle the current copy.
+if [ -f ../../design/tokens.css ]; then cp ../../design/tokens.css web/tokens.css; fi
 cp Info.plist "$APP/Contents/Info.plist"
 cp -R web "$APP/Contents/Resources/web"
 # Barry's own Google and Microsoft sign-in apps (not in git; see Config/README.md).

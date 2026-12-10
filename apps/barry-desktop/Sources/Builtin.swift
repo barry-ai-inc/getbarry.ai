@@ -110,7 +110,8 @@ enum Builtin {
 
     /// Browser sign-in with PKCE against the company's registered app. Returns the token bundle
     /// to store and the raw token response.
-    static func authorize(_ prov: String, scopes wanted: [String]) async throws -> ([String: Any], [String: Any]) {
+    /// identityOnly: a sign-in for who the person is (no offline access, account picker instead of a consent screen).
+    static func authorize(_ prov: String, scopes wanted: [String], identityOnly: Bool = false) async throws -> ([String: Any], [String: Any]) {
         guard let c = client(prov), let clientId = c["client_id"] else {
             throw ProviderError(message: "An admin needs to register Barry with \(providerName(prov)) first.", code: "needs_client")
         }
@@ -126,7 +127,7 @@ enum Builtin {
                  URLQueryItem(name: "redirect_uri", value: redirectURI), URLQueryItem(name: "scope", value: wanted.joined(separator: " ")),
                  URLQueryItem(name: "code_challenge", value: challenge), URLQueryItem(name: "code_challenge_method", value: "S256"),
                  URLQueryItem(name: "state", value: state)]
-        for (k, v) in ep.extra { q.append(URLQueryItem(name: k, value: v)) }
+        for (k, v) in (identityOnly ? ["prompt": "select_account"] : ep.extra) { q.append(URLQueryItem(name: k, value: v)) }
         comps.queryItems = q
         let authorizeURL = comps.url!
         await MainActor.run { _ = NSWorkspace.shared.open(authorizeURL) }

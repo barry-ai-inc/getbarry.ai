@@ -1004,9 +1004,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         webView.loadFileURL(web.appendingPathComponent("index.html"), allowingReadAccessTo: web)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+
+        // Barry Monitor runs inside the app; the menu bar item shows it and keeps Barry reachable.
+        BarryMonitor.shared.onChange = { [weak self] in self?.monitorChanged() }
+        BarryMonitor.shared.start()
+        setupStatusItem()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // While the monitor is on, closing the window keeps Barry running in the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !BarryMonitor.shared.isOn }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { showMainWindow() }
+        return true
+    }
+
+    // MARK: Barry Monitor (menu bar)
+
+    var statusItem: NSStatusItem?
+
+    func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = item
+        item.menu = NSMenu()
+        refreshStatusItem()
+    }
+
+    func monitorChanged() {
+        refreshStatusItem()
+        if let d = try? JSONSerialization.data(withJSONObject: BarryMonitor.shared.status()), let s = String(data: d, encoding: .utf8) {
+            js("window.barry && barry._monitor && barry._monitor(\(s))")
+        }
+    }
+
+    func refreshStatusItem() {
+        guard let item = statusItem else { return }
+        let m = BarryMonitor.shared
+        let symbol: String, tint: NSColor?
+        switch m.stateName {
+        case "recording", "local": symbol = "record.circle"; tint = NSColor(red: 0.91, green: 0.255, blue: 0.184, alpha: 1)
+        case "paused": symbol = "pause.circle"; tint = nil
+        case "needsSetup", "error": symbol = "exclamationmark.circle"; tint = nil
+        default: symbol = "circle.dashed"; tint = nil
+        }
+        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Barry Monitor") {
+            if let tint, let colored = img.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [tint])) { colored.isTemplate = false; item.button?.image = colored }
+            else { img.isTemplate = true; item.button?.image = img }
+        }
+        item.button?.toolTip = "Barry Monitor: \(m.shortStatus)"
+        let menu = NSMenu()
+        let head = NSMenuItem(title: "Barry Monitor: \(m.shortStatus)", action: nil, keyEquivalent: ""); head.isEnabled = false
+        menu.addItem(head)
+        if m.isOn && m.stateName != "needsSetup" {
+            let c = NSMenuItem(title: "\(m.todayCount) activities recorded today", action: nil, keyEquivalent: ""); c.isEnabled = false
+            menu.addItem(c)
+        }
+        menu.addItem(.separator())
+        if m.stateName == "paused" {
+            let r = NSMenuItem(title: "Resume recording", action: #selector(monitorResume), keyEquivalent: ""); r.target = self; menu.addItem(r)
+        } else if ["recording", "local", "idle", "connecting", "error"].contains(m.stateName) {
+            let p = NSMenuItem(title: "Pause for 1 hour", action: #selector(monitorPauseHour), keyEquivalent: ""); p.target = self; menu.addItem(p)
+        }
+        let st = NSMenuItem(title: "Monitor settings…", action: #selector(monitorSettings), keyEquivalent: ""); st.target = self; menu.addItem(st)
+        let open = NSMenuItem(title: "Open Barry", action: #selector(showMainWindow), keyEquivalent: ""); open.target = self; menu.addItem(open)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Barry", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
+        item.menu = menu
+    }
+
+    @objc func showMainWindow() {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    @objc func monitorPauseHour() { BarryMonitor.shared.pause(minutes: 60) }
+    @objc func monitorResume() { BarryMonitor.shared.pause(minutes: 0) }
+    @objc func monitorSettings() { showMainWindow(); js("window.barry && barry.openSettings && barry.openSettings('monitor')") }
 
     // MARK: Menu
 
@@ -1207,6 +1279,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 let u = URL(fileURLWithPath: path)
                 if p["reveal"] as? Bool == true { NSWorkspace.shared.activateFileViewerSelecting([u]) } else { NSWorkspace.shared.open(u) }
             }
+            replyHandler(true, nil)
+
+        case "monitorStatus":
+            replyHandler(BarryMonitor.shared.status(), nil)
+
+        case "monitorSetup":
+            BarryMonitor.shared.configure(hubUrl: p["hubUrl"] as? String ?? "", orgCode: p["orgCode"] as? String ?? "", username: p["username"] as? String ?? "")
+            replyHandler(BarryMonitor.shared.status(), nil)
+
+        case "monitorSetEnabled":
+            BarryMonitor.shared.setEnabled(p["enabled"] as? Bool ?? true)
+            replyHandler(BarryMonitor.shared.status(), nil)
+
+        case "monitorPause":
+            BarryMonitor.shared.pause(minutes: p["minutes"] as? Int ?? 60)
+            replyHandler(BarryMonitor.shared.status(), nil)
+
+        case "monitorSsoStart":
+            Task { @MainActor in replyHandler(await BarryMonitor.shared.ssoStart(), nil) }
+
+        case "monitorProviderSignIn":
+            Task { @MainActor in replyHandler(await BarryMonitor.shared.providerSignIn(p["provider"] as? String ?? ""), nil) }
+
+        case "monitorSsoCancel":
+            BarryMonitor.shared.ssoCancel()
+            replyHandler(true, nil)
+
+        case "monitorSignOut":
+            BarryMonitor.shared.signOut()
+            replyHandler(BarryMonitor.shared.status(), nil)
+
+        case "monitorProfileGet":
+            Task { @MainActor in replyHandler(await BarryMonitor.shared.profileGet(), nil) }
+
+        case "monitorProfileSave":
+            Task { @MainActor in replyHandler(await BarryMonitor.shared.profileSave(p["profile"] as? [String: Any] ?? [:]), nil) }
+
+        case "monitorOnboarded":
+            BarryMonitor.shared.finishOnboarding()
+            replyHandler(true, nil)
+
+        case "monitorToday":
+            replyHandler(BarryMonitor.shared.today(), nil)
+
+        case "monitorAllowAccessibility":
+            BarryMonitor.shared.requestAccessibility()
+            replyHandler(true, nil)
+
+        case "monitorOpenLog":
+            NSWorkspace.shared.activateFileViewerSelecting([MonitorFiles.logs])
             replyHandler(true, nil)
 
         case "mcpConnect":
@@ -1804,6 +1926,72 @@ if let i = CommandLine.arguments.firstIndex(of: "--selftest-files"), CommandLine
         HTMLToPDF.write(html: String(repeating: html2, count: 30), to: pdf) { e in print(e.map { "pdf error: \($0)" } ?? "pdf pages: \(PDFDocument(url: pdf)?.pageCount ?? 0)"); finished = true }
     }
     while !finished { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    exit(0)
+}
+
+// --selftest-sso: BARRY_MONITOR_DIR=<dir with settings.json> → starts SSO sign-in and prints the result,
+// then reads the profile (falls back to local without a token).
+if CommandLine.arguments.contains("--selftest-sso") {
+    _ = NSApplication.shared
+    var done = false
+    Task { @MainActor in
+        let m = BarryMonitor.shared
+        print("sso start:", await m.ssoStart())
+        print("profile:", await m.profileGet())
+        print("save (no token → kept on this Mac):", await m.profileSave(["firstName": "Jane", "lastName": "Doe", "position": "AP lead", "roleDescription": "Close"]))
+        print("pending file:", (try? String(contentsOf: MonitorFiles.profilePending, encoding: .utf8)) ?? "none")
+        done = true
+    }
+    while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    exit(0)
+}
+
+// --selftest-capture <dir>: runs the real monitor for 6 s against an unreachable server, writing to
+// <dir> (BARRY_MONITOR_DIR must point there), then prints status and the local log.
+if CommandLine.arguments.contains("--selftest-capture") {
+    _ = NSApplication.shared
+    var done = false
+    Task { @MainActor in
+        let m = BarryMonitor.shared
+        m.start()
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        print("status:", m.status()["state"] ?? "", "events today:", m.status()["eventsToday"] ?? "", "queued:", m.status()["queued"] ?? "")
+        print("log:\n" + ((try? String(contentsOf: MonitorFiles.activityLog(), encoding: .utf8)) ?? "(none)"))
+        print("today:", m.today())
+        done = true
+    }
+    while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    exit(0)
+}
+
+// --selftest-monitor: event JSON + privacy rules offline, then a SignalR round trip with the hub
+// using a random (non-existent) company code. Sends no activity.
+if CommandLine.arguments.contains("--selftest-monitor") {
+    _ = NSApplication.shared
+    var done = false
+    Task { @MainActor in
+        let e = MonitorEvent(timestamp: Date(timeIntervalSince1970: 1796900000.4817), kind: "BrowserUrl", appName: "Google Chrome", windowTitle: "Inbox – Gmail",
+                             details: ["url": "https://mail.google.com/mail/u/0/#inbox", "source": "applescript"])
+        print("event json:", e.json)
+        let pol = MonitorPolicy(["redactWindowTitles": true, "hostOnlyUrls": true, "excludedApps": ["1Password"], "excludedWebsites": ["facebook.com"], "excludedCategories": ["Banking & Finance"]])
+        print("policy: title hidden + host only ->", pol.apply(e)?.json ?? "dropped")
+        print("policy: 1Password ->", pol.apply(MonitorEvent(kind: "WindowFocused", appName: "1Password 8"))?.json ?? "dropped")
+        print("policy: m.facebook.com ->", pol.apply(MonitorEvent(kind: "BrowserUrl", appName: "Safari", details: ["url": "https://m.facebook.com/x"]))?.json ?? "dropped")
+        print("policy: barclays ->", pol.apply(MonitorEvent(kind: "BrowserUrl", appName: "Safari", details: ["url": "https://online.barclays.co.uk"]))?.json ?? "dropped")
+        let hub = HubConnection(base: URL(string: "https://getbarry.ai")!)
+        hub.handlers["Error"] = { args in print("hub Error event:", args) }
+        do {
+            try await hub.start()
+            print("handshake ok")
+            let r = try await hub.invoke("Connect", [UUID().uuidString, "barry-selftest", NSNull(), NSNull()])
+            print("Connect(random org) returned:", r ?? "nil")
+            try? await Task.sleep(nanoseconds: 800_000_000)
+        } catch { print("hub error:", (error as? HubError)?.message ?? "\(error)") }
+        hub.stop()
+        print("device info:", BarryMonitor.deviceInfo())
+        done = true
+    }
+    while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
     exit(0)
 }
 

@@ -133,10 +133,9 @@
       <nav class="nav" aria-label="Main">
         ${isClient() ? "" : `<div class="nav-prod msp"><span class="msp-logo sm" style="--c:${D.partner.logo}">${esc(D.partner.initials)}</span><span><b>${esc(D.partner.name)}</b><small>Partner</small></span></div>${link("#/partner", "All clients", "people", count(D.clients.length))}<div class="nav-client"><span>${esc(o.name)}</span></div>`}
         ${link("#/home", "Home", "home")}
-        ${link("#/report", "Quarterly review", "doc")}
         ${head("monitor")}
         <ol class="nav-steps">${step(0)}${step(1)}</ol>
-        ${link("#/teams", "Teams", "people")}
+        ${link("#/teams", "Teams", "people", count(D.employees.filter((e) => e.monitor[1] !== "connected").length, true))}
         ${link("#/knowledge", "Knowledge Base", "book")}
         ${head("rl")}
         <ol class="nav-steps">${step(2)}${step(3)}</ol>
@@ -241,7 +240,6 @@
           <div class="hero-actions">
             ${cur < STEPS.length ? `<a class="btn btn-primary" href="${STEPS[cur].href}">${state.done.some(Boolean) ? "Continue" : "Start"} with step ${cur + 1}: ${STEPS[cur].label} ${icon("arrow")}</a>`
               : `<a class="btn btn-primary" href="#/agents">${deployPending().length ? "Put proven agents live" : "See your agents at work"} ${icon("arrow")}</a>`}
-            <a class="btn" href="#/report">${icon("doc")} Quarterly review</a>
           </div>
         </div>
         <div class="hero-stats">
@@ -624,7 +622,7 @@
     signoff: ["Agent leads, person signs off", "#6C69D6", 0.6, "AI does the work, a person approves or steps in"],
     assist: ["Person leads, AI assists", "#B4B2EC", 0.25, "People own it, AI brings context and drafts"],
     human: ["Keep it human", "#DEDEE2", 0, "Judgement and relationships stay with people"],
-    remove: ["Remove the step", "#71717A", 1, "Work that can be simplified or dropped entirely"]
+    remove: ["Remove the step", "#837A70", 1, "Work that can be simplified or dropped entirely"]
   };
   const PHASES = [["Quick wins", "High-value, low-risk work, ready now"], ["Scale the repeatable", "Routine processes across teams, after dry runs"],
     ["Exception-heavy work", "Agents on judgement-heavy work, once the test lab has proven them"], ["Run the company on it", "The blueprint becomes how Acme plans and runs work"]];
@@ -1010,7 +1008,7 @@
   };
 
   /* Knowledge map: the process in the middle, everything it touches around it */
-  const KM_KINDS = [["systems", "Systems", "#3F3C99"], ["roles", "Roles", "#6C69D6"], ["docs", "Documents and rules", "#B4B2EC"], ["data", "Data objects", "#3F3F46"]];
+  const KM_KINDS = [["systems", "Systems", "#3F3C99"], ["roles", "Roles", "#6C69D6"], ["docs", "Documents and rules", "#B4B2EC"], ["data", "Data objects", "#443E39"]];
   function kmSvg(p) {
     const W = 860, NH = 32, GAP = 12, LBL = 26;
     const side = (kinds) => kinds.map((k) => ({ k, items: p.km[k[0]] }));
@@ -2082,17 +2080,22 @@
   /* Employees ─────────────────────────────────────────── */
 
   const MON_LATEST = "2.4.1";
-  const MON_STATE = { connected: pill("live", "Connected"), update: pill("building", "Update due"), paused: pill("draft", "Paused") };
+  // Every tracked person is either Collecting (Barry Monitor is sending data) or has an Issue (update due or paused).
+  const MON_STATE = { connected: pill("live", "Collecting"), update: pill("building", "Issue"), paused: pill("draft", "Issue") };
+  const MON_WHY = { connected: "Sending data", update: "Update due", paused: "Paused on this laptop" };
+  const empIssue = (e) => e.monitor[1] !== "connected";
   function empTable() {
     const q = state.empSearch.toLowerCase();
+    const st = state.empStatus || "All";
     const rows = D.employees.filter((e) => (state.dept === "All" || e.dept === state.dept)
+      && (st === "All" || (st === "Issue" ? empIssue(e) : !empIssue(e)))
       && (!q || (e.name + e.id + e.apps.join(" ") + e.role).toLowerCase().includes(q)));
     if (!rows.length) return `<div class="empty" style="min-height:200px"><p>No one matches that filter.</p></div>`;
-    return `<table class="table"><thead><tr><th>Person</th><th>Team</th><th>Barry Monitor</th><th>Main apps</th><th>Main work</th><th>Role in the playbook</th>${state.piGenerated ? '<th class="right">Knowledge base</th>' : ""}</tr></thead><tbody>
+    return `<table class="table"><thead><tr><th>Person</th><th>Team</th><th>Status</th><th>Main apps</th><th>Main work</th><th>Role in the playbook</th>${state.piGenerated ? '<th class="right">Knowledge base</th>' : ""}</tr></thead><tbody>
       ${rows.map((e) => `<tr>
         <td><div class="person"><span class="avatar">${state.showNames ? e.name.split(" ").map((p) => p[0]).join("") : e.id.slice(4, 6)}</span><span><b>${state.showNames ? esc(e.name) : e.id}</b><small>${esc(e.role)}</small></span></div></td>
         <td class="muted">${esc(e.dept)}</td>
-        <td><div class="mon"><span class="mono">v${e.monitor[0]}</span>${MON_STATE[e.monitor[1]]}<small>last event ${esc(e.monitor[2])}</small></div></td>
+        <td><div class="mon">${MON_STATE[e.monitor[1]]}<small>${MON_WHY[e.monitor[1]]} · v${e.monitor[0]} · last event ${esc(e.monitor[2])}</small></div></td>
         <td>${e.apps.map(appChip).join("")}</td>
         <td class="muted">${esc(e.wf[0])}</td>
         <td>${e.super ? pill("new", "Expert") : '<span class="muted" style="font-size:12.5px">Contributor</span>'}</td>
@@ -2458,7 +2461,7 @@
         ${kpi("Teams observed", B.teams.length, `${D.org.seatsLive} of ${fmt(D.org.seats)} laptops reporting`)}
         ${kpi("Work observed", hrs(N.observed()), "last full week, all teams")}
         ${kpi("Could go to AI", state.bpGenerated ? hrs(N.ready()) : "—", state.bpGenerated ? `${Math.round((N.ready() / N.observed()) * 100)}% of observed work` : "after step 1, the Blueprint")}
-        ${kpi("Barry Monitor", `${onLatest}<small> / ${D.employees.length} up to date</small>`, `${due} update due · ${paused} paused`)}
+        ${kpi("People tracked", `${D.employees.length - due - paused}<small> collecting</small>`, `${due + paused} with an issue · ${due} update due · ${paused} paused`)}
       </div>
       <div class="card" style="margin-bottom:12px"><table class="table"><thead><tr><th>Team</th><th class="right">Hours a week</th><th>How the time splits</th><th class="right">Could go to AI</th><th>Main apps</th></tr></thead><tbody>
         ${B.teams.map((t) => `<tr><td><b>${esc(t[0])}</b></td><td class="right num">${fmt(t[1])} h</td><td style="min-width:200px">${mix(t[2])}</td>
@@ -2467,16 +2470,17 @@
       </tbody></table></div>
       <div class="mix-legend">${B.kinds.map((k) => `<span><i style="background:${k[2]}"></i><b>${k[1]}</b> ${esc(k[3].toLowerCase())}</span>`).join("")}</div>
 
-      <details class="card admin-people po">
-        <summary><span class="ap-t">${icon("lock", 15)} People list</span><small>Admin only. Used to check Barry Monitor is installed and to add best practices to the knowledge base. No scores, no ranking.</small></summary>
+      <section class="card admin-people po" id="people">
+        <div class="ap-head"><span class="ap-t">${icon("people", 15)} Everyone Barry tracks</span><small>Each person is either <b>Collecting</b>, with Barry Monitor sending data, or has an <b>Issue</b> to fix: an update due or a paused laptop. Names stay pseudonymised unless an admin reveals them. No scores, no ranking.</small></div>
         <div class="toolbar">
+          <div class="chips">${["All", "Collecting", "Issue"].map((x) => `<button class="chip ${(state.empStatus || "All") === x ? "on" : ""}" data-empstatus="${x}">${x}<span class="c">${x === "All" ? D.employees.length : D.employees.filter((e) => (x === "Issue" ? empIssue(e) : !empIssue(e))).length}</span></button>`).join("")}</div>
           <div class="chips">${depts.map((d) => `<button class="chip ${state.dept === d ? "on" : ""}" data-dept="${d}">${d}<span class="c">${d === "All" ? D.employees.length : D.employees.filter((e) => e.dept === d).length}</span></button>`).join("")}</div>
           <span class="spacer"></span>
           <input class="search" placeholder="Search people or apps" value="${esc(state.empSearch)}" id="emp-search" aria-label="Search people">
           ${namesToggle()}
         </div>
         <div id="emp-table">${empTable()}</div>
-      </details>
+      </section>
     </div>`;
   };
 
@@ -2535,7 +2539,7 @@
         <span class="eyebrow"><span class="msp-logo sm" style="--c:${P.logo}">${esc(P.initials)}</span> ${esc(P.name)} · ${esc(P.tier)} partner · ${Math.round(P.margin * 100)}% margin</span>
         <h1>Your clients</h1>
         <p>Every client you run Barry for. Open a client to run their dashboard, or switch to client view to see exactly what their people see, co-branded with your logo.</p>
-      </div><div class="actions"><button class="btn" data-act="toast" data-msg="Quarterly reviews for ${paying.length} clients exported as PDFs with the ${esc(P.name)} logo (demo)">${icon("doc")} Export all quarterly reviews</button><button class="btn btn-primary" data-act="toast" data-msg="Shield assessment started. Send the install link to the client's IT contact; findings are ready in 14 days (demo)">${icon("shield")} Start a Shield assessment</button></div></div>
+      </div><div class="actions"><button class="btn btn-primary" data-act="toast" data-msg="Shield assessment started. Send the install link to the client's IT contact; findings are ready in 14 days (demo)">${icon("shield")} Start a Shield assessment</button></div></div>
       <div class="grid g-4" style="margin-bottom:20px">
         ${kpi("Clients", `${paying.length}<small> + ${C.length - paying.length} trial</small>`, `${fmt(paying.reduce((a, c) => a + c.seats, 0))} seats under management`)}
         ${kpi("Monthly revenue", `€${fmt(mrr)}`, "billed to your clients at list price")}
@@ -2575,42 +2579,15 @@
 
       <div class="grid g-3" style="margin-top:20px;align-items:start">
         <section class="card card-pad pcard"><span class="eyebrow">Your brand</span><b>Your logo on every client screen</b>
-          <div class="brand-prev"><span class="msp-logo" style="--c:${P.logo}">${esc(P.initials)}</span><span><b>${esc(P.name)}</b><small>Shown in client view, on quarterly reviews and on install screens</small></span></div>
+          <div class="brand-prev"><span class="msp-logo" style="--c:${P.logo}">${esc(P.initials)}</span><span><b>${esc(P.name)}</b><small>Shown in client view and on install screens</small></span></div>
           <button class="btn btn-sm" data-act="toast" data-msg="Upload a new logo (demo)">Change logo</button></section>
         <section class="card card-pad pcard"><span class="eyebrow">Who can do what</span><b>Roles</b>
           <ul class="roles"><li><b>Your technicians</b><span>Install, alerts, tickets</span></li><li><b>Your admins</b><span>Clients, billing, settings</span></li>
-            <li><b>Client admin</b><span>Their dashboard and reviews</span></li><li><b>Client DPO</b><span>Approves any name reveal</span></li></ul></section>
+            <li><b>Client admin</b><span>Their dashboard</span></li><li><b>Client DPO</b><span>Approves any name reveal</span></li></ul></section>
         <section class="card card-pad pcard"><span class="eyebrow">Partner programme · ${esc(P.tier)}</span><b>${esc(P.tier)}: ${Math.round(tier[2] * 100)}% margin from ${esc(tier[1])}</b>
           <ul class="tiers">${P.tiers.map(([n, at, m]) => `<li class="${n === P.tier ? "on" : ""}"><span>${n}</span><span class="muted">${at}</span><b class="num">${Math.round(m * 100)}%</b></li>`).join("")}</ul>
           <p class="muted" style="margin:8px 0 0">You manage ${fmt(paying.reduce((a, c) => a + c.seats, 0))} seats. Includes a free licence for your own staff, a demo tenant, free 14-day Shield assessments, deal registration and partner training.</p></section>
       </div>
-    </div>`;
-  };
-
-  /* ── Quarterly review ───────────────────────────────── */
-  pages.report = () => {
-    const B = D.blueprint, eurY = (h) => eurK(Math.round(h * B.weeks * B.hourCost));
-    const leaks = S.findings.length, live = liveAgents(), back = N.liveHours();
-    const card = (n, label, v, sub, href, on) => `<a class="card card-pad rq${on ? "" : " off"}" href="${href}"><span class="rq-n">${n}</span><span class="eyebrow">${label}</span><b class="num">${on ? v : "—"}</b><p>${sub}</p></a>`;
-    return `${topbar([["Home", "#/home"], ["Quarterly review"]])}
-    <div class="page report">
-      <div class="page-head"><div>
-        <div class="cobrand"><span class="msp-logo" style="--c:${D.partner.logo}">${esc(D.partner.initials)}</span><span>${esc(D.partner.name)}</span><span class="x">for</span><span class="org-mark">${esc(D.org.initials)}</span><span>${esc(D.org.name)}</span></div>
-        <span class="eyebrow">Q4 2026 · prepared by ${esc(D.partner.name)}</span>
-        <h1>Quarterly review</h1>
-        <p>Three questions every leadership team asks about AI, answered from what Barry saw this quarter.</p>
-      </div><div class="actions"><button class="btn" data-act="share">${icon("share")} Copy link</button><button class="btn btn-primary" data-act="toast" data-msg="Quarterly review exported as a PDF with the ${esc(D.partner.name)} and ${esc(D.org.name)} logos (demo)">${icon("doc")} Export PDF</button></div></div>
-      <div class="grid g-3 rq-grid">
-        ${card(1, "Where could AI help?", hrs(N.ready()), state.bpGenerated ? `${Math.round((N.ready() / N.observed()) * 100)}% of the work Barry observed follows rules or patterns AI can take. Most of it is in ${esc(B.teams[0][0])} and ${esc(B.teams[1][0])}.` : "Answered once the Blueprint is built in step 1.", "#/blueprint", state.bpGenerated)}
-        ${card(2, "Is our data safe with AI?", `${secOpen()}<small> open alerts</small>`, `${S.tools.length} AI tools in use, ${S.tools.filter((t) => t.status === "unapproved").length} not approved. Shield raised ${leaks} alerts about AI use this quarter; ${leaks - secOpen()} ${leaks - secOpen() === 1 ? "is" : "are"} resolved and ${secOpen()} still open.`, "#/security", true)}
-        ${card(3, "What did agents do?", live ? hrs(back) : "0", live ? `${live} agents worked in your systems and gave back ${fmt(Math.round(back))} hours a week, worth ${eurY(back)} a year. Each one waited for a person wherever your rules say so.` : state.agGenerated ? `${provenAgents()} agents passed the test lab and are ready to go live.` : "Answered once agents go live in step 4.", "#/agents", live > 0 || state.agGenerated)}
-      </div>
-      <div class="section-head" style="margin-top:28px"><h2>Recommended for next quarter</h2><p>What ${esc(D.partner.name)} suggests, in order<span class="po"> · click any line to edit it before you export</span></p></div>
-      <ol class="card rq-next" ${isClient() ? "" : 'contenteditable="true" spellcheck="true" title="Click to edit before you export"'}>
-        <li><b>${secOpen() ? `Close the ${secOpen()} open Shield alert${secOpen() === 1 ? "" : "s"}` : "Keep Shield alerts at zero"}</b><span>Start with customer data going into personal AI accounts.</span></li>
-        <li><b>${state.piGenerated ? "Map the next two processes" : "Finish mapping processes"}</b><span>${state.piGenerated ? `${fmt(Math.round(Math.max(0, N.ready() - N.mapped())))} hours a week that could go to AI are not mapped yet.` : "Process maps show exactly where agents fit."}</span></li>
-        <li><b>${live ? "Move the next agent from dry runs to live" : "Put the first proven agents live"}</b><span>Each one keeps the approvals and limits it was tested with.</span></li>
-      </ol>
     </div>`;
   };
 
@@ -2652,8 +2629,8 @@
     </div>`;
 
   /* ── Router ─────────────────────────────────────────── */
-  const TITLES = { home: "Home", blueprint: "Blueprint", process: "Process Intelligence", environments: "Test lab", agents: "Agents", forecast: "Forecast", knowledge: "Knowledge Base", feed: "Live activity", teams: "Teams", security: "Barry Shield", partner: "Clients", report: "Quarterly review", privacy: "Privacy", billing: "Plan and billing" };
-  const ALIASES = { crew: "agents", employees: "teams" };
+  const TITLES = { home: "Home", blueprint: "Blueprint", process: "Process Intelligence", environments: "Test lab", agents: "Agents", forecast: "Forecast", knowledge: "Knowledge Base", feed: "Live activity", teams: "Teams", security: "Barry Shield", partner: "Clients", privacy: "Privacy", billing: "Plan and billing" };
+  const ALIASES = { crew: "agents", employees: "teams", report: "home" };
   function route() {
     const parts = (location.hash.replace(/^#\/?/, "") || "home").split("/");
     if (ALIASES[parts[0]]) parts[0] = ALIASES[parts[0]];
@@ -2690,10 +2667,11 @@
   document.addEventListener("click", (ev) => {
     if (!ev.target.closest(".acct-menu, .acct-btn") || ev.target.closest(".acct-menu a")) closeAcct();
     if (ev.target.closest(".sidebar a")) closeMenu();
-    const el = ev.target.closest("[data-act],[data-href],[data-copy],[data-client],[data-dept],[data-dir],[data-file],[data-step],[data-taskfilter],[data-procteam],[data-posture],[data-docfilter]");
+    const el = ev.target.closest("[data-act],[data-href],[data-copy],[data-client],[data-dept],[data-empstatus],[data-dir],[data-file],[data-step],[data-taskfilter],[data-procteam],[data-posture],[data-docfilter]");
     if (!el) return;
     if (el.dataset.copy != null && !el.dataset.act) return copy(el.dataset.copy);
     if (el.dataset.client) { state.client = el.dataset.client; $("#connect-body").innerHTML = connectSteps(); return; }
+    if (el.dataset.empstatus) { state.empStatus = el.dataset.empstatus; $$(".chip[data-empstatus]").forEach((c) => c.classList.toggle("on", c.dataset.empstatus === state.empStatus)); $("#emp-table").innerHTML = empTable(); return; }
     if (el.dataset.dept) { state.dept = el.dataset.dept; $$(".chip[data-dept]").forEach((c) => c.classList.toggle("on", c.dataset.dept === state.dept)); $("#emp-table").innerHTML = empTable(); return; }
     if (el.dataset.taskfilter) { $$("[data-taskfilter]").forEach((c) => c.classList.toggle("on", c === el)); $("#task-list").innerHTML = taskRows(el.dataset.taskfilter); return; }
     if (el.dataset.docfilter) { state.docFilter = el.dataset.docfilter; $$("[data-docfilter]").forEach((c) => c.classList.toggle("on", c === el)); $("#doc-rows").innerHTML = docRows(); return; }

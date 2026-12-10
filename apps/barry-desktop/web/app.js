@@ -96,6 +96,15 @@
       case "builtinConnect": return new Promise(r => setTimeout(() => r({ ok: false, message: "Google, Microsoft and Salesforce sign-in only works in the Mac app." }), 700));
       case "builtinTools": return { ok: true, tools: [] };
       case "builtinStatus": return { google: false, microsoft: false, salesforce: false };
+      case "monitorStatus": case "monitorSetup": case "monitorSetEnabled": case "monitorPause": return { enabled: true, state: "local", message: "", orgName: "", orgCode: "", username: "you", hubUrl: "https://getbarry.ai", eventsToday: 0, queued: 0, lastSentAt: "", accessibility: false, loginItem: false, policy: { titlesHidden: true, hostOnlyUrls: false, workingHoursOnly: false, excludedApps: 0, excludedWebsites: 0, excludedCategories: [] } };
+      case "monitorToday": return { minutes: 214, events: 388, apps: [{ name: "Google Chrome", minutes: 96 }, { name: "Microsoft Excel", minutes: 52 }, { name: "Slack", minutes: 31 }, { name: "Barry", minutes: 22 }, { name: "Zoom", minutes: 13 }] };
+      case "monitorAllowAccessibility": case "monitorOpenLog": case "monitorSsoCancel": case "monitorOnboarded": return true;
+      case "monitorSsoStart": setTimeout(() => window.barry._monitor(Object.assign({}, ui.monitor, { signedIn: true, ssoUser: "jane.doe@acme.com", sso: { state: "completed", username: "jane.doe@acme.com" } })), 3000);
+        return { ok: true, sso: { state: "pending", userCode: "KQ7M-XW2P", verificationUri: "https://microsoft.com/devicelogin" } };
+      case "monitorProviderSignIn": return new Promise(r => setTimeout(() => { const sso = { state: "completed", provider: p.provider, username: "jane.doe@acme.com" }; ui.monitor = Object.assign({}, ui.monitor, { signedIn: true, ssoUser: "jane.doe@acme.com", sso }); r({ ok: true, sso }); }, 1500));
+      case "monitorSignOut": return Object.assign({}, ui.monitor, { signedIn: false, ssoUser: "", sso: {} });
+      case "monitorProfileGet": return { ok: true, available: true, signedIn: true, departments: [{ id: "d1", name: "Finance" }, { id: "d2", name: "Operations" }, { id: "d3", name: "Sales" }], profile: { firstName: "Jane", lastName: "Doe", email: "jane.doe@acme.com", position: "", departmentId: "", roleDescription: "" } };
+      case "monitorProfileSave": return { ok: true, pending: false };
       case "googleConnect": return new Promise(r => setTimeout(() => r({ ok: false, message: "Google sign-in only works in the Mac app." }), 700));
       case "mcpDisconnect": return true;
       case "pickIcon": return null;
@@ -155,6 +164,8 @@
       connectorClients: d.connectorClients && typeof d.connectorClients === "object" ? d.connectorClients : {},
       builtinClients: d.builtinClients && typeof d.builtinClients === "object" ? d.builtinClients : {},
       paneW: typeof d.paneW === "string" ? d.paneW : "",
+      monitorIntroSeen: !!d.monitorIntroSeen,
+      onboarded: !!d.onboarded,
       picks: d.picks && Array.isArray(d.picks.items) ? d.picks : null,
       feed: Object.assign({ url: "", orgId: null, employeeId: null, employeeName: "", snapshot: null, briefing: null }, d.feed || {}),
       settings: Object.assign({ defaultModel: DEFAULT_MODEL, barryBaseUrl: "", barryModel: "barry-company", think: "on" }, d.settings || {}),
@@ -482,15 +493,54 @@ Use 4–14 nodes. Start with a trigger and finish with an end node. Use decision
     if (rafQueue.has(m.id)) return;
     rafQueue.set(m.id, requestAnimationFrame(() => { rafQueue.delete(m.id); updateMsgDOM(chat, m); }));
   }
+  // Patch the page in place instead of replacing it, so file cards, shimmers and their animations
+  // are not rebuilt (and do not flash) on every streamed chunk. Live charts are kept as they are.
+  function morph(target, html) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    morphChildren(target, tpl.content);
+  }
+  function morphChildren(from, to) {
+    const a = [...from.childNodes], b = [...to.childNodes];
+    b.forEach((n, i) => { if (a[i]) morphNode(from, a[i], n); else from.appendChild(n); });
+    for (let i = b.length; i < a.length; i++) a[i].remove();
+  }
+  function morphNode(parent, o, n) {
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { parent.replaceChild(n, o); return; }
+    if (o.nodeType === 3 || o.nodeType === 8) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+    if (o.nodeType !== 1) return;
+    if (n.classList.contains("viz-slot") && vizCache.get(n.dataset.key) === o) return;
+    if (o.tagName === "IFRAME") { if (o.getAttribute("srcdoc") !== n.getAttribute("srcdoc")) parent.replaceChild(n, o); return; }
+    for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+    for (const { name, value } of [...n.attributes]) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+    morphChildren(o, n);
+  }
+  // While a reply streams the view stays where it is: the text grows downward past the fold and the
+  // reader scrolls when they want to (the "New reply below" pill offers a jump).
   function updateMsgDOM(chat, m) {
     const el = document.getElementById("m-" + m.id);
     if (!el) return;
     const thread = el.closest(".thread");
     const st = thread ? thread.scrollTop : 0;
     const body = el.querySelector(".body");
-    if (body) { body.innerHTML = asstBody(chat, m); mountViz(body); }
+    if (body) { morph(body, asstBody(chat, m)); mountViz(body); }
     if (ui.pane) queuePane();
-    if (thread) { if (follow[thread.id]) pinBottom(thread); else if (thread.scrollTop !== st) { thread._prog = true; thread.scrollTop = st; setTimeout(() => { thread._prog = false; }, 80); } }
+    if (thread && thread.scrollTop !== st) { thread._prog = true; thread.scrollTop = st; setTimeout(() => { thread._prog = false; }, 80); }
+    updateJump();
+  }
+  // A new turn: bring the question to the top of the view and keep room for the reply under it.
+  function anchorTurn(chat) {
+    const t = $("#thread");
+    const msgs = chat.messages, last = msgs[msgs.length - 1];
+    const user = [...msgs].reverse().find(x => x.role === "user");
+    const uEl = user && document.getElementById("m-" + user.id), aEl = last && document.getElementById("m-" + last.id);
+    if (!t || !uEl || !aEl) { scrollThreadBottom(); return; }
+    ui.fill = { id: last.id, px: Math.max(0, t.clientHeight - uEl.offsetHeight - 72) };
+    aEl.style.minHeight = ui.fill.px + "px";
+    follow.thread = false;
+    t._prog = true;
+    t.scrollTop = Math.max(0, t.scrollTop + uEl.getBoundingClientRect().top - t.getBoundingClientRect().top - 16);
+    setTimeout(() => { t._prog = false; }, 80);
     updateJump();
   }
 
@@ -542,7 +592,7 @@ Use 4–14 nodes. Start with a trigger and finish with an end node. Use decision
       processAgentBlocks(chat, am);
       processImageBlocks(chat, am);
       chat.updatedAt = nowISO(); save();
-      if (ui.view === "chat" && ui.chatId === chat.id) renderMainKeepScroll();
+      if (ui.view === "chat" && ui.chatId === chat.id) renderMainKeepScroll(true);
       renderSide();
     };
     ui.streams[chat.id] = stream({
@@ -559,7 +609,7 @@ Use 4–14 nodes. Start with a trigger and finish with an end node. Use decision
       onDone: finish,
       onError: e => { am.error = e.message || "Request failed."; am.errorCode = e.code || ""; finish(); },
     });
-    if (ui.view === "chat" && ui.chatId === chat.id) { render(); scrollThreadBottom(); } else renderSide();
+    if (ui.view === "chat" && ui.chatId === chat.id) { ui.fill = null; render(); anchorTurn(chat); } else renderSide();
   }
   function stopStream(scope) {
     const rid = scope === "preview" ? ui.preview.requestId : ui.streams[ui.chatId];
@@ -659,11 +709,12 @@ Use 4–14 nodes. Start with a trigger and finish with an end node. Use decision
     if (ui.view === "mywork") requestAnimationFrame(mountMyWork);
     renderPane();
   }
-  function renderMainKeepScroll() {
+  // noPin: keep the reader exactly where they are (used when a reply finishes).
+  function renderMainKeepScroll(noPin) {
     const t = $("#thread"); const st = t ? t.scrollTop : 0;
     renderMain();
     const t2 = $("#thread");
-    if (t2) { if (follow.thread) pinBottom(t2); else { t2._prog = true; t2.scrollTop = st; setTimeout(() => { t2._prog = false; }, 80); } }
+    if (t2) { if (follow.thread && !noPin) pinBottom(t2); else { t2._prog = true; t2.scrollTop = st; setTimeout(() => { t2._prog = false; }, 80); } }
     updateJump();
   }
   function scrollThreadBottom() { follow.thread = true; pinBottom($("#thread")); updateJump(); }
@@ -920,7 +971,7 @@ Write in the language the person uses.` }],
     const acts = m.streaming ? "" : `<div class="msg-acts">
       <button data-action="copy-msg" data-id="${m.id}" data-scope="${scope}" title="Copy">${icon("copy")}</button>
       ${scope === "main" && last ? `<button data-action="regen" title="Regenerate">${icon("refresh")}</button>` : ""}</div>`;
-    return `<div class="msg assistant ${last ? "last" : ""} ${m.streaming && isFresh(m) ? "fresh" : ""}" id="m-${m.id}"><div class="av">${logoHTML(p, "lg")}</div>
+    return `<div class="msg assistant ${last ? "last" : ""} ${m.streaming && isFresh(m) ? "fresh" : ""}" id="m-${m.id}"${ui.fill && ui.fill.id === m.id && scope === "main" ? ` style="min-height:${ui.fill.px}px"` : ""}><div class="av">${logoHTML(p, "lg")}</div>
       <div style="min-width:0"><div class="msg-meta"><b>${esc(modelName(m.model))}</b></div><div class="body">${asstBody(chat, m)}</div>${acts}</div></div>`;
   }
   function thoughtHTML(m) {
@@ -1233,6 +1284,269 @@ Write in the language the person uses.` }],
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
   }
 
+  // ───────────────────────── Barry Monitor (runs natively inside the app)
+  const MON_LABEL = { local: ["ok", "Recording on this Mac"], recording: ["ok", "Recording"], idle: ["wait", "Idle"], paused: ["wait", "Paused"], connecting: ["wait", "Connecting"], needsSetup: ["coral", "Needs setup"], error: ["coral", "Needs attention"], standalone: ["", "Standalone Monitor"], off: ["", "Off"] };
+  const monState = () => (ui.monitor && ui.monitor.state) || "off";
+  function monitorChip() {
+    if (!ui.monitor) return "";
+    const [cls, label] = MON_LABEL[monState()] || ["", monState()];
+    return `<button class="mon-chip ${monState()}" data-action="monitor-open-settings" title="Barry Monitor"><i></i>Monitor · ${esc(label)}${["recording", "local"].includes(monState()) && ui.monitor.eventsToday ? ` · ${ui.monitor.eventsToday} today` : ""}</button>`;
+  }
+  function monitorBlock() {
+    const m = ui.monitor; if (!m) return "";
+    const st = monState(), [cls, label] = MON_LABEL[st] || ["", st];
+    const ago = t => { if (!t) return "not yet"; const s = Math.round((Date.now() - Date.parse(t)) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
+    const pol = m.policy || {};
+    const setup = st === "needsSetup" || st === "error";
+    const local = st === "local";
+    return `<div class="set-block mon-block" id="set-monitor"><div class="top"><span class="logo lg"><img src="assets/logos/barry.png" alt=""></span><b>Barry Monitor</b><span class="badge ${cls}">${esc(label)}</span></div>
+      <p>Records which apps and websites you work in, so Barry can map your processes and find work agents can take over. It never records what you type, your screen or your clipboard.</p>
+      ${m.message ? `<p class="mon-msg ${st === "error" ? "bad" : ""}">${esc(m.message)}</p>` : ""}
+      ${setup ? `<div class="field"><label>Company code</label><input class="input mono" data-mon="org" value="${esc(m.orgCode || "")}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off"></div>
+        <div class="field"><label>Your work email or username</label><input class="input" data-mon="user" value="${esc(m.username || "")}" autocomplete="off"></div>
+        <div class="set-row"><button class="btn primary" data-action="monitor-save">Start monitor</button><span class="test-out" style="align-self:center">Your admin can find the company code in the Barry dashboard.</span></div>`
+      : `<div class="mon-stats">
+          <div><small>Company</small><b>${local ? "On this Mac only" : esc(m.orgName || m.orgCodeShort || "—")}</b></div>
+          <div><small>Signed in as</small><b>${esc(m.username || "—")}</b></div>
+          <div><small>Recorded today</small><b>${m.eventsToday || 0}</b></div>
+          <div><small>${local ? "Sent" : "Last sent"}</small><b>${local ? "Nothing, stays here" : m.queued ? `${m.queued} waiting` : esc(ago(m.lastSentAt))}</b></div></div>
+        <div class="set-row">
+          ${st === "paused" ? `<button class="btn" data-action="monitor-pause" data-min="0">${icon("play")}Resume</button>` : st !== "off" && st !== "standalone" ? `<button class="btn" data-action="monitor-pause" data-min="60">Pause for 1 hour</button>` : ""}
+          <button class="btn ghost" data-action="monitor-toggle">${m.enabled ? "Turn off" : "Turn on"}</button>
+          <button class="btn ghost" data-action="monitor-open-log">${icon("folder")}Activity log</button></div>
+        ${local ? `<div class="mon-perm" style="display:grid;gap:10px"><div><b>Send to your company's Barry</b><small>Optional. Add your company code to share your activity with your company's Barry workspace. Only activity from then on is sent.</small></div>
+          <div class="prof-grid"><input class="input mono" data-mon="org" placeholder="Company code" autocomplete="off"><input class="input" data-mon="user" value="${esc(m.username || "")}" placeholder="Work email" autocomplete="off"></div>
+          <div><button class="btn sm" data-action="monitor-save">Connect to company</button></div></div>` : ""}`}
+      ${setup || local ? "" : m.signedIn ? `<div class="mon-perm"><div><b>Account</b><small>Signed in as ${esc(m.ssoUser || m.username || "")}${m.profilePending ? " · profile saved on this Mac, sends when your company's Barry supports it" : ""}</small></div><button class="btn sm" data-action="monitor-edit-profile">Edit profile</button><button class="btn sm ghost" data-action="monitor-signout">Sign out</button></div>`
+        : `<div class="mon-perm"><div><b>Account</b><small>Not signed in. Activity is linked to this Mac's username (${esc(m.username || "")}). Sign in with your work account to link it to you.</small></div><button class="btn sm primary" data-action="mon-signin-choose">Sign in</button></div>`}
+      <div class="mon-perm"><div><b>Window titles</b><small>${local ? (m.accessibility ? "Allowed. Titles are kept on this Mac." : "Needs Accessibility permission. Without it only app names are recorded.") : pol.titlesHidden ? "Your company hides window titles, so only app names are sent." : m.accessibility ? "Allowed. Titles are sent with each app." : "Needs Accessibility permission. Without it only app names are recorded."}</small></div>${m.accessibility ? `<span class="badge ok">${icon("check")}Allowed</span>` : `<button class="btn sm" data-action="monitor-allow-ax">Allow</button>`}</div>
+      <div class="mon-perm"><div><b>Browser addresses</b><small>macOS asks once per browser (Safari, Chrome, Edge, Brave, Arc)${pol.hostOnlyUrls ? ". Your company keeps only the website name, not the full address." : "."}</small></div></div>
+      ${(pol.excludedApps || pol.excludedWebsites || (pol.excludedCategories || []).length || pol.workingHoursOnly) ? `<div class="mon-perm"><div><b>Company privacy rules</b><small>${[pol.excludedApps ? `${pol.excludedApps} apps never recorded` : "", pol.excludedWebsites ? `${pol.excludedWebsites} websites never recorded` : "", (pol.excludedCategories || []).length ? `${pol.excludedCategories.join(", ")} never recorded` : "", pol.workingHoursOnly ? "only during working hours" : ""].filter(Boolean).join(" · ")}</small></div></div>` : ""}
+      <details class="mon-adv"><summary>Advanced</summary>
+        <div class="field"><label>Server</label><input class="input mono" data-mon="hub" value="${esc(m.hubUrl || "https://getbarry.ai")}"></div>
+        ${setup ? "" : `<div class="field"><label>Company code</label><input class="input mono" data-mon="org" value="${esc(m.orgCode || "")}"></div><div class="field"><label>Username</label><input class="input" data-mon="user" value="${esc(m.username || "")}"></div>`}
+        <div class="set-row"><button class="btn sm" data-action="monitor-save">Save</button><button class="btn sm ghost" data-action="ob-restart">Run setup again</button><span class="test-out">${m.loginItem ? "Starts automatically when you log in." : ""}${m.configSource === "company install" ? " Set up by your company." : ""}</span></div></details>
+    </div>`;
+  }
+  async function loadMonitorToday() {
+    const box = $("#mw-today"); if (!box) return;
+    let t; try { t = await bridge.call("monitorToday", {}); } catch { t = null; }
+    const b = $("#mw-today"); if (!b) return;
+    if (!t || !(t.apps || []).length) { b.innerHTML = ui.monitor && monState() !== "off" ? `<div class="mw-today empty"><b>Today on this Mac</b><span>Barry Monitor is recording on this Mac. Your day will show up here as you work.</span></div>` : ""; return; }
+    const max = Math.max(...t.apps.map(a => a.minutes), 1);
+    const fm = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+    b.innerHTML = `<div class="mw-today"><div class="mwt-h"><b>Today on this Mac</b><span>${fm(t.minutes)} active · ${t.events} activities · from Barry Monitor</span></div>
+      ${t.apps.map(a => `<div class="mwt-row"><span>${esc(a.name)}</span><i style="--w:${Math.round(a.minutes / max * 100)}%"></i><em>${fm(a.minutes)}</em></div>`).join("")}</div>`;
+  }
+  function refreshMonitorUI() {
+    if (ui.monFlow && ui.monFlow.step === "sso" && !ui.monFlow.starting && $("#layer .modal")) { renderMonitorSso(); }
+    const blk = $("#set-monitor");
+    if (blk && !blk.contains(document.activeElement)) blk.outerHTML = monitorBlock();
+    const chip = $("#mon-chip"); if (chip) chip.innerHTML = monitorChip();
+    if (!S.onboarded && !ui.ob && ui.monitor) startOnboarding();
+    else if (ui.ob) obStatusChanged();
+  }
+  function showMonitorIntro() {
+    const setup = monState() === "needsSetup", m = ui.monitor || {};
+    ui.monFlow = { step: "intro" };
+    modal(`<div class="modal-head"><span class="logo lg"><img src="assets/logos/barry.png" alt=""></span><h2>${setup ? "Set up Barry Monitor" : "Barry Monitor is on"}</h2></div>
+      <div class="modal-body"><p style="margin:0;color:var(--text-3);line-height:1.55">Barry Monitor is part of the Barry app. It records how your work happens so Barry can map your processes, show you where your time goes and find work an agent could take over.</p>
+        <div class="mon-two"><div><b>Records</b><ul><li>Which app is in front, and for how long</li><li>The address of the page in your browser</li><li>Window titles, if your company allows it</li><li>Idle, screen lock and meetings</li></ul></div>
+          <div><b>Never records</b><ul><li>What you type</li><li>Your screen or screenshots</li><li>Your clipboard</li><li>File or page contents</li></ul></div></div>
+        <p style="margin:0;font-size:13px;color:var(--text-mute)">Your company's privacy rules apply. You can pause it any time from the menu bar.${!setup && !m.signedIn ? " Sign in with your work account so your activity is linked to you, not to this Mac." : ""}</p>
+        ${setup ? `<div class="field"><label>Company code</label><input class="input mono" data-mon="org" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" autofocus></div>
+          <div class="field"><label>Your work email or username</label><input class="input" data-mon="user" value="${esc(m.username || "")}" autocomplete="off"></div>` : ""}</div>
+      <div class="modal-foot">${setup ? `<button class="btn ghost" data-action="monitor-intro-ok">Later</button><button class="btn primary" data-action="monitor-save" data-intro="1">Continue</button>`
+        : m.signedIn ? `<button class="btn ghost" data-action="monitor-open-settings">Monitor settings</button><button class="btn primary" data-action="monitor-intro-ok">Got it</button>`
+        : `<button class="btn ghost" data-action="monitor-intro-ok">Later</button><button class="btn primary" data-action="mon-sso-start">Sign in with your work account</button>`}</div>`);
+  }
+  async function startMonitorSso() {
+    ui.monFlow = { step: "sso", starting: true };
+    renderMonitorSso();
+    let r; try { r = await bridge.call("monitorSsoStart", {}); } catch (e) { r = { ok: false, message: String(e) }; }
+    if (ui.monFlow && ui.monFlow.step === "sso") { ui.monFlow.starting = false; if (r && r.sso && ui.monitor) ui.monitor.sso = r.sso; if (r && !r.ok && ui.monitor) ui.monitor.sso = { state: "failed", errorType: r.errorType, message: r.message }; renderMonitorSso(); }
+  }
+  function renderMonitorSso() {
+    const sso = (ui.monitor && ui.monitor.sso) || {}, starting = ui.monFlow && ui.monFlow.starting;
+    if (sso.state === "completed") { openMonitorProfile(); return; }
+    const failed = sso.state === "failed" && !starting;
+    const uri = sso.verificationUriComplete || sso.verificationUri || "";
+    const body = starting ? `<div class="sso-wait"><span class="spinner"></span><p>Connecting to your company's sign-in…</p></div>`
+      : failed ? `<p class="mon-msg bad" style="font-size:14px">${esc(sso.message || "Sign-in didn't complete.")}</p>
+          ${sso.errorType === "sso_not_enabled" ? `<p style="margin:0;color:var(--text-mute);font-size:13px">Barry Monitor keeps recording under your Mac username (${esc((ui.monitor && ui.monitor.username) || "")}). Your admin can turn on single sign-on in the Barry dashboard.</p>` : ""}`
+      : `<p style="margin:0;color:var(--text-3);line-height:1.55">We opened your company's sign-in page in your browser. Sign in with your work account${sso.userCode ? " and enter this code if it asks for one" : ""}.</p>
+          ${sso.userCode ? `<div class="sso-code">${esc(sso.userCode)}<button class="btn sm ghost" data-action="copy-text" data-text="${esc(sso.userCode)}">${icon("copy")}Copy</button></div>` : ""}
+          ${uri ? `<p style="margin:0;font-size:13px;color:var(--text-mute)">Page didn't open? <button class="linkish" data-action="open-url" data-url="${esc(uri)}">Open it again</button></p>` : ""}
+          <div class="sso-wait"><span class="spinner"></span><p>Waiting for you to sign in…</p></div>`;
+    modal(`<div class="modal-head"><span class="logo lg"><img src="assets/logos/barry.png" alt=""></span><h2>${failed ? "Couldn't sign you in" : "Sign in with your work account"}</h2></div>
+      <div class="modal-body">${body}</div>
+      <div class="modal-foot">${failed ? `<button class="btn ghost" data-action="mon-sso-skip">${sso.errorType === "sso_not_enabled" ? "Continue" : "Continue without signing in"}</button>${sso.errorType === "sso_not_enabled" ? "" : `<button class="btn primary" data-action="mon-sso-start">Try again</button>`}`
+        : `<button class="btn ghost" data-action="mon-sso-cancel">Cancel</button>`}</div>`);
+  }
+  async function openMonitorProfile() {
+    ui.monFlow = { step: "profile", loading: true };
+    modal(`<div class="modal-head"><span class="logo lg"><img src="assets/logos/barry.png" alt=""></span><h2>Tell us about your role</h2></div><div class="modal-body"><div class="sso-wait"><span class="spinner"></span><p>Loading your profile…</p></div></div>`);
+    let r; try { r = await bridge.call("monitorProfileGet", {}); } catch { r = null; }
+    if (!ui.monFlow || ui.monFlow.step !== "profile") return;
+    const p = (r && r.profile) || {}, deps = (r && r.departments) || [];
+    ui.monFlow = { step: "profile", available: !!(r && r.available) };
+    modal(`<div class="modal-head"><span class="logo lg"><img src="assets/logos/barry.png" alt=""></span><h2>${p.firstName ? `Welcome, ${esc(p.firstName)}` : "Welcome to Barry"}</h2></div>
+      <div class="modal-body"><p style="margin:0;color:var(--text-3);line-height:1.55">${ui.monitor && ui.monitor.ssoUser ? `You're signed in as <b>${esc(ui.monitor.ssoUser)}</b>. ` : ""}A few details help Barry understand your work, so your process maps and suggestions fit your role.</p>
+        <div class="prof-grid"><div class="field"><label>First name</label><input class="input" data-prof="firstName" value="${esc(p.firstName || "")}" autocomplete="given-name"></div>
+          <div class="field"><label>Last name</label><input class="input" data-prof="lastName" value="${esc(p.lastName || "")}" autocomplete="family-name"></div></div>
+        <div class="prof-grid"><div class="field"><label>Department</label>${deps.length ? `<select class="select" data-prof="departmentId"><option value="">Choose your department</option>${deps.map(d => `<option value="${esc(d.id)}" ${String(d.id) === String(p.departmentId) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`
+            : `<input class="input" data-prof="department" value="${esc(p.department || "")}" placeholder="e.g. Finance">`}</div>
+          <div class="field"><label>Job title</label><input class="input" data-prof="position" value="${esc(p.position || "")}" placeholder="e.g. Accounts payable lead" autocomplete="organization-title"></div></div>
+        <div class="field"><label>What does your work involve?</label><textarea class="input" rows="4" data-prof="roleDescription" placeholder="e.g. I run month-end close, chase supplier invoices and prepare the weekly cash report in Excel and NetSuite.">${esc(p.roleDescription || "")}</textarea></div>
+        <p style="margin:0;font-size:12.5px;color:var(--text-mute)">Shared with your company's Barry admins. You can change it any time in Monitor settings.</p></div>
+      <div class="modal-foot"><button class="btn ghost" data-action="mon-profile-skip">Skip for now</button><button class="btn primary" data-action="mon-profile-save">Save</button></div>`);
+  }
+  function signInChoices(prefix) {
+    return `<div class="sso-btns">
+      <button class="sso-btn" data-action="${prefix}-provider" data-p="microsoft"><img src="assets/logos/microsoft.svg" alt="">Continue with Microsoft</button>
+      <button class="sso-btn" data-action="${prefix}-provider" data-p="google"><img src="assets/logos/google.png" alt="">Continue with Google</button>
+      <button class="sso-btn alt" data-action="${prefix === "ob" ? "ob-sso-start" : "mon-sso-start"}">${icon("key")}Other company sign-in (Okta and more)</button></div>`;
+  }
+  const providerName = p => p === "google" ? "Google" : p === "microsoft" ? "Microsoft" : "your company";
+  async function runProviderSignIn(provider) {
+    if (ui.monitor) ui.monitor.sso = { state: "pending", provider };
+    if (ui.ob) renderOnboarding(); else renderSignInModal();
+    let r; try { r = await bridge.call("monitorProviderSignIn", { provider }); } catch (e) { r = { ok: false, message: String(e) }; }
+    if (ui.monitor) ui.monitor.sso = r && r.sso ? r.sso : { state: "failed", provider, errorType: r && r.errorType, message: (r && r.message) || "Sign-in didn't complete." };
+    const done = ui.monitor && ui.monitor.sso.state === "completed";
+    if (done && ui.monitor) { ui.monitor.signedIn = true; ui.monitor.ssoUser = ui.monitor.sso.username || ui.monitor.ssoUser; }
+    if (ui.ob) { if (done) { ui.ob.signedIn = true; obGo("profile"); } else renderOnboarding(); }
+    else if (done) { closeModal(); openMonitorProfile(); } else renderSignInModal();
+  }
+  function renderSignInModal() {
+    const sso = (ui.monitor && ui.monitor.sso) || {};
+    const pending = sso.state === "pending" && sso.provider;
+    modal(`<div class="modal-head"><span class="logo lg"><img src="assets/logos/barry.png" alt=""></span><h2>${pending ? `Continue in your browser` : "Sign in with your work account"}</h2><button class="icon-btn" data-action="mon-signin-close">${icon("x")}</button></div>
+      <div class="modal-body">${pending ? `<p style="margin:0;color:var(--text-3)">We opened ${providerName(sso.provider)} sign-in in your browser. Choose your work account, then come back here.</p><div class="sso-wait"><span class="spinner"></span><p>Waiting for ${providerName(sso.provider)}…</p></div>`
+        : `${sso.state === "failed" ? `<p class="mon-msg bad" style="font-size:14px">${esc(sso.message || "")}</p>` : `<p style="margin:0;color:var(--text-3)">Links your activity and profile to you, not just to this Mac.</p>`}${signInChoices("mon")}`}</div>`);
+  }
+
+  // ───────────────────────── Onboarding (first launch; full window, one step at a time)
+  const OB_STEPS = [["welcome", "Welcome"], ["monitor", "Barry Monitor"], ["company", "Your company"], ["signin", "Sign in"], ["profile", "About you"], ["permissions", "Permissions"], ["done", "Ready"]];
+  function startOnboarding() { closeModal(); ui.ob = { step: "welcome" }; renderOnboarding(); }
+  function obGo(step) { ui.ob = Object.assign({}, ui.ob, { step, error: "" }); renderOnboarding(); if (step === "profile") obLoadProfile(); }
+  function obNext() {
+    const st = ui.ob.step, m = ui.monitor || {};
+    if (st === "company" && ui.ob.noCompany) return obGo("permissions");
+    if (st === "signin" && !(m.signedIn || ui.ob.signedIn)) return obGo("permissions");
+    const i = OB_STEPS.findIndex(x => x[0] === st);
+    obGo(OB_STEPS[Math.min(i + 1, OB_STEPS.length - 1)][0]);
+  }
+  function obBack() {
+    const i = OB_STEPS.findIndex(x => x[0] === ui.ob.step);
+    let prev = OB_STEPS[Math.max(0, i - 1)][0];
+    if (prev === "profile" && !((ui.monitor || {}).signedIn)) prev = "signin";
+    if ((prev === "signin" || prev === "profile") && ui.ob.noCompany) prev = "company";
+    obGo(prev);
+  }
+  function obStatusChanged() {
+    if (!ui.ob) return;
+    const sso = (ui.monitor && ui.monitor.sso) || {};
+    if (ui.ob.step === "signin") { if (sso.state === "completed") { ui.ob.signedIn = true; obGo("profile"); } else renderOnboarding(); }
+    else if (ui.ob.step === "permissions" || ui.ob.step === "done" || ui.ob.step === "company") renderOnboarding();
+  }
+  async function obLoadProfile() {
+    ui.ob.profile = null;
+    let r; try { r = await bridge.call("monitorProfileGet", {}); } catch { r = null; }
+    if (ui.ob && ui.ob.step === "profile") { ui.ob.profile = (r && r.profile) || {}; ui.ob.departments = (r && r.departments) || []; renderOnboarding(); }
+  }
+  function obStepHTML() {
+    const ob = ui.ob, m = ui.monitor || {}, sso = m.sso || {};
+    const head = (eyebrow, title, sub) => `<div class="ob-eyebrow">${esc(eyebrow)}</div><h1 class="ob-title">${title}</h1>${sub ? `<p class="ob-sub">${sub}</p>` : ""}`;
+    const err = ob.error ? `<p class="ob-err">${esc(ob.error)}</p>` : "";
+    switch (ob.step) {
+      case "welcome": return { body: head("Welcome", "Welcome to Barry<i>.</i>", "Your AI workspace for work. Setup takes about two minutes.") + `
+          <div class="ob-tiles">
+            <div class="ob-tile t1">${icon("sparkles")}<b>Ask the best AI models</b><span>Claude, GPT and Barry Ember in one place, with your files and tools.</span></div>
+            <div class="ob-tile t2">${icon("plug")}<b>Connect your work tools</b><span>Gmail, Drive, Outlook, Notion, Salesforce and 40 more.</span></div>
+            <div class="ob-tile t3">${icon("pulse")}<b>See how your work happens</b><span>Barry Monitor maps your processes and finds work an agent can take over.</span></div></div>`,
+        next: "Get started", back: false };
+      case "monitor": return { body: head("Barry Monitor", "Barry Monitor comes with Barry", "It records how your work happens so Barry can show where your time goes, map your processes and find work an agent could take over.") + `
+          <div class="mon-two"><div><b>Records</b><ul><li>Which app is in front, and for how long</li><li>The address of the page in your browser</li><li>Window titles, if your company allows it</li><li>Idle, screen lock and meetings</li></ul></div>
+            <div><b>Never records</b><ul><li>What you type</li><li>Your screen or screenshots</li><li>Your clipboard</li><li>File or page contents</li></ul></div></div>
+          <p class="ob-note">It keeps your activity on this Mac. If you connect a company, its privacy rules apply and activity from then on is shared with it. You can pause it any time from the Barry icon in the menu bar.</p>`, next: "Continue" };
+      case "company": {
+        const provisioned = m.configSource === "company install" && m.orgCode;
+        if (provisioned) return { body: head("Your company", "Your company has set up Barry", "Barry Monitor will send your activity to your company's Barry workspace.") + `
+            <div class="ob-card">${icon("check")}<div><b>${esc(m.orgName || "Your company")}</b><span>Company code ${esc(m.orgCodeShort || "")} · set up by your IT team</span></div></div>`, next: "Continue" };
+        return { body: head("Your company", "Connect to your company", "Enter the company code from your Barry admin. It links this Mac to your company's Barry workspace.") + `
+            <div class="field"><label>Company code</label><input class="input mono" data-ob="org" value="${esc(ob.org || m.orgCode || "")}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" autofocus></div>
+            <div class="field"><label>Your work email</label><input class="input" data-ob="user" value="${esc(ob.user || (m.username && m.username.includes("@") ? m.username : ""))}" placeholder="you@company.com" autocomplete="email"></div>${err}
+            <button class="linkish ob-skip" data-action="ob-no-company">I don't have a company code. Track on this Mac only</button>`, next: "Continue", nextAction: "ob-company-save" };
+      }
+      case "signin": {
+        if (m.signedIn || ob.signedIn) return { body: head("Sign in", "You're signed in", `Your activity is linked to <b>${esc(m.ssoUser || "your work account")}</b>.`), next: "Continue" };
+        if (ob.ssoStarting) return { body: head("Sign in", "Sign in with your work account", "") + `<div class="sso-wait"><span class="spinner"></span><p>Connecting to your company's sign-in…</p></div>`, next: null };
+        if (sso.state === "pending" && sso.provider) {
+          return { body: head("Sign in", "Continue in your browser", `We opened ${providerName(sso.provider)} sign-in in your browser. Choose your work account, then come back here.`) + `
+            <div class="sso-wait"><span class="spinner"></span><p>Waiting for ${providerName(sso.provider)}…</p></div>`, next: null, extra: `<button class="btn ghost" data-action="ob-sso-cancel">Cancel</button>` };
+        }
+        if (sso.state === "pending") {
+          const uri = sso.verificationUriComplete || sso.verificationUri || "";
+          return { body: head("Sign in", "Finish signing in in your browser", `We opened your company's sign-in page. Sign in with your work account${sso.userCode ? " and enter this code if it asks for one" : ""}.`) + `
+            ${sso.userCode ? `<div class="sso-code">${esc(sso.userCode)}<button class="btn sm ghost" data-action="copy-text" data-text="${esc(sso.userCode)}">${icon("copy")}Copy</button></div>` : ""}
+            <div class="sso-wait"><span class="spinner"></span><p>Waiting for you to sign in…</p>${uri ? `<button class="linkish" data-action="open-url" data-url="${esc(uri)}">Open the page again</button>` : ""}</div>`,
+            next: null, extra: `<button class="btn ghost" data-action="ob-sso-cancel">Cancel</button>` };
+        }
+        const failed = sso.state === "failed";
+        return { body: head("Sign in", "Sign in with your work account", "This links your activity and profile to you, not just to this Mac, using your company's single sign-on.") + `
+            ${failed ? `<p class="ob-err">${esc(sso.message || "Sign-in didn't complete.")}</p>` : ""}
+            ${signInChoices("ob")}
+            <p class="ob-note">Use the account you sign in to work email with.</p>`,
+          next: failed && sso.errorType === "sso_not_enabled" ? "Continue" : "Skip for now", nextGhost: !(failed && sso.errorType === "sso_not_enabled") };
+      }
+      case "profile": {
+        const p = ob.profile, deps = ob.departments || [];
+        if (!p) return { body: head("About you", "Tell us about your role", "") + `<div class="sso-wait"><span class="spinner"></span><p>Loading your profile…</p></div>`, next: null };
+        return { body: head("About you", p.firstName ? `Nice to meet you, ${esc(p.firstName)}` : "Tell us about your role", "A few details help Barry understand your work, so your process maps and suggestions fit your role.") + `
+          <div class="prof-grid"><div class="field"><label>First name</label><input class="input" data-prof="firstName" value="${esc(p.firstName || "")}" autocomplete="given-name"></div>
+            <div class="field"><label>Last name</label><input class="input" data-prof="lastName" value="${esc(p.lastName || "")}" autocomplete="family-name"></div></div>
+          <div class="prof-grid"><div class="field"><label>Department</label>${deps.length ? `<select class="select" data-prof="departmentId"><option value="">Choose your department</option>${deps.map(d => `<option value="${esc(d.id)}" ${String(d.id) === String(p.departmentId) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : `<input class="input" data-prof="department" value="${esc(p.department || "")}" placeholder="e.g. Finance">`}</div>
+            <div class="field"><label>Job title</label><input class="input" data-prof="position" value="${esc(p.position || "")}" placeholder="e.g. Accounts payable lead" autocomplete="organization-title"></div></div>
+          <div class="field"><label>What does your work involve?</label><textarea class="input" rows="3" data-prof="roleDescription" placeholder="e.g. I run month-end close, chase supplier invoices and prepare the weekly cash report in Excel and NetSuite.">${esc(p.roleDescription || "")}</textarea></div>${err}
+          <p class="ob-note">Shared with your company's Barry admins. You can change it any time in Settings.</p>`,
+          next: "Save and continue", nextAction: "ob-profile-save", extra: `<button class="btn ghost" data-action="ob-next">Skip</button>` };
+      }
+      case "permissions": return { body: head("Permissions", "Two quick permissions", "Both are optional. Barry Monitor works without them, with a little less detail.") + `
+          <div class="ob-perm"><span class="ob-pi">${icon("expand")}</span><div><b>Window titles</b><span>${(m.policy || {}).titlesHidden ? "Your company hides window titles, so this isn't needed." : "Lets Barry see which document or page you're in. macOS calls this Accessibility."}</span></div>${m.accessibility ? `<span class="badge ok">${icon("check")}Allowed</span>` : `<button class="btn sm" data-action="monitor-allow-ax">Allow</button>`}</div>
+          <div class="ob-perm"><span class="ob-pi">${icon("globe")}</span><div><b>Browser addresses</b><span>The first time you use Safari, Chrome, Edge, Brave or Arc, macOS asks whether Barry may read the page address. Choose OK.</span></div></div>
+          <div class="ob-perm"><span class="ob-pi">${icon("refresh")}</span><div><b>Open at login</b><span>Barry starts when you log in, so the monitor is always on. You'll see a short macOS notice about it.</span></div><span class="badge ok">${icon("check")}On</span></div>`, next: "Continue" };
+      case "done": {
+        const name = (ob.profile && ob.profile.firstName) || "";
+        const st = m.state, [, label] = MON_LABEL[st] || ["", st || ""];
+        return { body: head("Ready", `You're all set${name ? `, ${esc(name)}` : ""}`, "Barry is ready. A few things to try first:") + `
+          <div class="ob-summary">${m.orgCode || m.orgName || (ob.org && !ob.noCompany) ? `<div>${icon("check")}<span>Barry Monitor · <b>${esc(label || "Starting")}</b>${m.orgName ? ` for ${esc(m.orgName)}` : ""}</span></div>` : `<div>${icon("check")}<span>Barry Monitor · <b>Recording on this Mac</b>. Nothing is sent until you connect a company in Settings.</span></div>`}
+            ${m.signedIn ? `<div>${icon("check")}<span>Signed in as <b>${esc(m.ssoUser)}</b></span></div>` : ""}
+            <div>${icon("check")}<span>Find Barry Monitor in the menu bar to pause or check it</span></div></div>
+          <div class="ob-tries">${["Summarise what I worked on today", "Map my invoice approval process", "Draft a reply to my latest email"].map(t => `<button class="ob-try" data-action="ob-finish" data-text="${esc(t)}">${esc(t)}${icon("arrowUp")}</button>`).join("")}</div>`,
+          next: "Start using Barry", nextAction: "ob-finish", back: false };
+      }
+    }
+    return { body: "", next: "Continue" };
+  }
+  function renderOnboarding() {
+    let el = $("#onboard");
+    if (!ui.ob) { if (el) el.remove(); return; }
+    if (!el) { document.body.insertAdjacentHTML("beforeend", '<div id="onboard" class="ob" role="dialog" aria-modal="true" aria-label="Set up Barry"></div>'); el = $("#onboard"); }
+    const i = OB_STEPS.findIndex(x => x[0] === ui.ob.step), v = obStepHTML();
+    const skipped = k => (ui.ob.noCompany && (k === "signin" || k === "profile"));
+    el.innerHTML = `<aside class="ob-rail"><div class="ob-logo">Barry<i>.</i></div><ol>${OB_STEPS.map(([k, label], j) => `<li class="${j < i ? "done" : j === i ? "on" : ""} ${skipped(k) ? "skip" : ""}"><span>${j < i ? icon("check") : j + 1}</span>${esc(label)}</li>`).join("")}</ol>
+        <p class="ob-rail-foot">Barry Monitor never records what you type, your screen or your clipboard.</p></aside>
+      <main class="ob-main"><div class="ob-step" data-step="${ui.ob.step}">${v.body}</div>
+        <div class="ob-foot">${v.back !== false && i > 0 ? `<button class="btn ghost" data-action="ob-back">${icon("chevronLeft")}Back</button>` : "<span></span>"}<span class="grow"></span>${v.extra || ""}${v.next ? `<button class="btn ${v.nextGhost ? "" : "primary"}" data-action="${v.nextAction || "ob-next"}">${esc(v.next)}</button>` : ""}</div></main>`;
+    const f = el.querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 40);
+  }
+  async function finishOnboarding(text) {
+    S.onboarded = true; S.monitorIntroSeen = true; save();
+    bridge.call("monitorOnboarded", {});
+    ui.ob = null; renderOnboarding();
+    if (text) { ui.view = "chat"; ui.chatId = null; render(); sendMain(text); }
+  }
   async function openSettings(focus) {
     try { ui.keys = (await bridge.call("keysStatus")) || {}; } catch {}
     const keyBlock = p => `<div class="set-block"><div class="top">${logoHTML(p, "lg")}<b>${PROV[p].name} API key</b>${ui.keys[p] ? `<span class="badge ok">Saved ${esc(ui.keys[p])}</span>` : '<span class="badge coral">Not set</span>'}</div>
@@ -1241,6 +1555,7 @@ Write in the language the person uses.` }],
       <span class="test-out" data-test-out="${p}"></span></div>`;
     modal(`<div class="modal-head"><h2>Settings</h2><button class="icon-btn" data-action="close-modal">${icon("x")}</button></div>
       <div class="modal-body">
+        ${monitorBlock()}
         ${keyBlock("openai")}${keyBlock("anthropic")}
         <div class="set-block"><div class="top">${logoHTML("barry", "lg")}<b>Barry Ember model</b>${ui.barryLive ? '<span class="badge ok">Live</span>' : '<span class="badge wait">Coming soon</span>'}</div>
           <p>Point this at the company model's OpenAI-compatible endpoint when it's ready. Until then, Barry Ember shows in the model picker as “Coming soon”.</p>
@@ -1264,6 +1579,7 @@ Write in the language the person uses.` }],
           <div class="set-row"><button class="btn danger" data-action="delete-all-chats">${icon("trash")}Delete all chats</button></div></div>
       </div>
       <div class="modal-foot"><span class="grow" style="font-size:12px;color:var(--ink-400);align-self:center">Barry ${esc((window.__BARRY_ENV__ || {}).version || "preview")}</span><button class="btn primary" data-action="close-modal">Done</button></div>`);
+    if (focus === "monitor") setTimeout(() => { const b = $("#set-monitor"); if (b) b.scrollIntoView({ block: "start" }); }, 60);
     if (focus === "feed") setTimeout(() => { const b = $("#set-feed"); if (b) { b.scrollIntoView({ block: "center" }); const i = $('[data-feed="url"]'); if (i) i.focus(); } }, 60);
   }
   async function testProvider(p) {
@@ -1561,7 +1877,7 @@ Write in the language the person uses.` }],
     if (!f || ui.view !== "chat" || (f.chatId && chat && f.chatId !== chat.id) || (f.chatId && !chat)) {
       if (ui.pane && !f) ui.pane = null;
       if (ui.view !== "chat" || (f && f.chatId && (!chat || f.chatId !== chat.id))) ui.pane = null;
-      app.classList.remove("pane-open"); host.innerHTML = ""; return;
+      app.classList.remove("pane-open"); host.innerHTML = ""; delete host.dataset.key; return;
     }
     app.classList.add("pane-open");
     const kind = fileKind(f.ext), view = ui.pane.view || "preview";
@@ -1570,8 +1886,9 @@ Write in the language the person uses.` }],
     const canPreview = !["txt", "log"].includes(f.ext);
     const hit = f.mid ? findMessage(f.mid) : null;
     const saved = hit && hit.m.files && hit.m.files[f.idx];
-    const scroll = host.querySelector(".pane-body"); const st = scroll ? scroll.scrollTop : 0;
-    host.innerHTML = `<div class="pane-resize" data-pane-resize title="Drag to resize"></div>
+    const sameFile = host.dataset.key === ui.pane.key + ":" + view;
+    host.dataset.key = ui.pane.key + ":" + view;
+    morph(host, `<div class="pane-resize" data-pane-resize title="Drag to resize"></div>
       <div class="pane-head"><span class="ft-big ${kind[2]}">${kind[0]}</span>
         <div class="pane-title"><b title="${esc(f.name)}">${esc(f.name)}</b><small>${f.attachment ? "Attached file · text Barry can read" : f.making ? '<span class="shimmer">Writing…</span>' : esc(kind[1])}</small></div>
         ${vers.length > 1 ? `<div class="pane-ver"><button class="icon-btn" data-action="pane-ver" data-dir="-1" ${vi <= 0 ? "disabled" : ""} title="Previous version">${icon("chevronDown", "rot90")}</button><span>v${vi + 1} of ${vers.length}</span><button class="icon-btn" data-action="pane-ver" data-dir="1" ${vi >= vers.length - 1 ? "disabled" : ""} title="Next version">${icon("chevronDown", "rot-90")}</button></div>` : ""}
@@ -1580,8 +1897,8 @@ Write in the language the person uses.` }],
         ${!f.attachment && !f.making ? `${saved ? `<button class="btn sm ghost" data-action="open-path" data-path="${esc(saved.path)}">Open</button>` : ""}<button class="btn sm primary" data-action="save-file" data-key="${esc(ui.pane.key)}" data-mid="${f.mid}" data-idx="${f.idx}">${icon("download")}Download</button>` : ""}
         <button class="icon-btn" data-action="pane-close" title="Close preview">${icon("x")}</button></div>
       <div class="pane-body ${view === "source" ? "src" : "is-" + (f.ext || "txt")}">${previewBody(f, view)}</div>
-      ${saved ? `<div class="pane-foot">${icon("check")}Saved to ${esc(saved.path.replace(/^\/Users\/[^/]+/, "~"))}</div>` : ""}`;
-    const b = host.querySelector(".pane-body"); if (b) b.scrollTop = f.making ? b.scrollHeight : st;
+      ${saved ? `<div class="pane-foot">${icon("check")}Saved to ${esc(saved.path.replace(/^\/Users\/[^/]+/, "~"))}</div>` : ""}`);
+    const b = host.querySelector(".pane-body"); if (b && !sameFile) b.scrollTop = 0;
   }
   function findMessage(id) {
     for (const c of S.chats) { const m = c.messages.find(x => x.id === id); if (m) return { chat: c, m }; }
@@ -1956,12 +2273,15 @@ Write in the language the person uses.` }],
   function viewMyWork() {
     const f = feedSnapshot();
     const live = f && f.source === "live";
+    setTimeout(loadMonitorToday, 30);
     const top = `<div class="topbar">${expandBtn()}<span class="grow"></span>
+      <span id="mon-chip">${monitorChip()}</span>
       ${f ? `<span class="badge ${live ? "ok" : "wait"}">${live ? "Live · Barry Feed" : "Sample data"}</span>` : ""}
       ${S.feed.url ? `<button class="btn" data-action="feed-sync" ${ui.feedBusy ? "disabled" : ""}>${ui.feedBusy ? '<span class="spinner" style="width:14px;height:14px"></span>Syncing…' : `${icon("refresh")}Sync`}</button>` : ""}
       <button class="btn ${S.feed.url ? "" : "primary"}" data-action="feed-settings">${icon("link")}${S.feed.url ? "Feed settings" : "Connect Barry Feed"}</button></div>`;
     if (!f) return top + `<div class="page"><div class="page-inner">
       <h1 class="headline">Your work.<span>Insights from your Barry Feed.</span></h1>
+      <div id="mw-today"></div>
       <div class="mw-empty"><div class="mw-orb"><i></i><i></i><i></i></div>
         <h3>Connect your Barry Feed</h3>
         <p>The Barry sensor records how your work actually happens — focus, tools, processes and repetitive tasks. Connect it to see your patterns, ask questions about your own work, and build models that are specific to you.</p>
@@ -2091,6 +2411,7 @@ Write in the language the person uses.` }],
     const body = { review, focus: focusTab, time: timeTab, work: workTab }[tab];
     return top + `<div class="page mywork"><div class="page-inner">
       <h1 class="headline">Your work.<span>${f.source === "sample" ? "Sample insights." : `Insights from your Barry Feed · ${esc(st.from || "")} – ${esc(st.to || "")}`}</span></h1>
+      <div id="mw-today"></div>
       <div class="mw-ask"><div class="mw-ask-box">${icon("pulse")}<input data-input="mw-ask" placeholder="Ask anything about your work…"><button class="send" data-action="mw-ask">${icon("arrowUp")}</button></div>
         <div class="chips">${asks.map(q => `<button data-action="mw-ask" data-text="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>
       ${(f.days || []).length ? `<div class="mw-tiles">${tiles.map(([k, v, sub, field], i) => `<div class="mw-tile" style="--i:${i}"><small>${k}</small><b>${v}</b><span>${esc(sub)}</span><canvas data-spark="${field}"></canvas></div>`).join("")}</div>` : ""}
@@ -2426,7 +2747,7 @@ Write in the language the person uses.` }],
     if (view === "chat") { scrollThreadBottom(); focusComposer(); }
   }
   function newChat() { ui.view = "chat"; ui.chatId = null; ui.draftAgentId = null; ui.draftModel = null; ui.draftThink = null; ui.attachments = []; ui.draftText = ""; closeModal(); render(); focusComposer(); }
-  function openChat(id) { ui.view = "chat"; ui.chatId = id; ui.draftAgentId = null; closeModal(); render(); scrollThreadBottom(); focusComposer(); }
+  function openChat(id) { ui.fill = null; ui.view = "chat"; ui.chatId = id; ui.draftAgentId = null; closeModal(); render(); scrollThreadBottom(); focusComposer(); }
   function runAgent(id) {
     const a = agentById(id); if (!a) return;
     ui.view = "chat"; ui.chatId = null; ui.draftAgentId = a.id; ui.draftModel = a.model || null; ui.draftText = "";
@@ -2497,6 +2818,7 @@ Write in the language the person uses.` }],
       save(); closeModal(); connectConnector(el.dataset.id, { oauth: { client_id: cid.trim(), client_secret: sec.trim() } });
     },
     "copy-text": el => { bridge.call("copy", { text: el.dataset.text }); toast("Copied"); },
+    "open-url": el => bridge.call("openExternal", { url: el.dataset.url }),
     "conn-token-save": el => { const tok = ($("#conn-token") || {}).value || ""; if (!tok.trim()) { toast("Paste a token first"); return; } closeModal(); connectConnector(el.dataset.id, { token: tok.trim() }); },
     "conn-try": el => {
       const c = connectorById(el.dataset.id); if (!c) return;
@@ -2617,6 +2939,68 @@ Write in the language the person uses.` }],
     "save-prompt-from": el => { const hit = findMessage(el.dataset.id); if (hit) promptEditor({ id: "", title: trunc(hit.m.content.replace(/\s+/g, " "), 48), category: "General", text: hit.m.content }); },
     "copy-user": el => { const hit = findMessage(el.dataset.id); if (hit) { bridge.call("copy", { text: hit.m.content }); toast("Copied"); } },
     "save-file": el => saveFile(el),
+    "monitor-open-settings": () => { S.monitorIntroSeen = true; save(); closeModal(); openSettings("monitor"); },
+    "ob-next": () => obNext(),
+    "ob-provider": el => runProviderSignIn(el.dataset.p),
+    "mon-provider": el => runProviderSignIn(el.dataset.p),
+    "mon-signin-choose": () => { if (ui.monitor) ui.monitor.sso = {}; renderSignInModal(); },
+    "mon-signin-close": () => { bridge.call("monitorSsoCancel", {}); closeModal(); },
+    "ob-back": () => obBack(),
+    "ob-no-company": () => { ui.ob.noCompany = true; obGo("permissions"); },
+    "ob-company-save": async () => {
+      const org = ($('[data-ob="org"]') || {}).value.trim(), user = ($('[data-ob="user"]') || {}).value.trim();
+      ui.ob.org = org; ui.ob.user = user; ui.ob.noCompany = false;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(org)) { ui.ob.error = "The company code looks like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx."; renderOnboarding(); return; }
+      if (!user) { ui.ob.error = "Add your work email."; renderOnboarding(); return; }
+      try { ui.monitor = await bridge.call("monitorSetup", { orgCode: org, username: user, hubUrl: (ui.monitor && ui.monitor.hubUrl) || "" }); } catch {}
+      obNext();
+    },
+    "ob-sso-start": async () => {
+      ui.ob.ssoStarting = true; renderOnboarding();
+      let r; try { r = await bridge.call("monitorSsoStart", {}); } catch (e) { r = { ok: false, message: String(e) }; }
+      if (!ui.ob) return;
+      ui.ob.ssoStarting = false;
+      if (ui.monitor) ui.monitor.sso = r && r.sso ? r.sso : { state: "failed", errorType: r && r.errorType, message: r && r.message };
+      if (ui.monitor && ui.monitor.sso && ui.monitor.sso.state === "completed") { ui.ob.signedIn = true; obGo("profile"); } else renderOnboarding();
+    },
+    "ob-sso-cancel": () => { bridge.call("monitorSsoCancel", {}); if (ui.monitor) ui.monitor.sso = {}; renderOnboarding(); },
+    "ob-profile-save": async () => {
+      const v = k => { const i = $(`#onboard [data-prof="${k}"]`); return i ? i.value.trim() : ""; };
+      const profile = { firstName: v("firstName"), lastName: v("lastName"), departmentId: v("departmentId"), department: v("department"), position: v("position"), roleDescription: v("roleDescription") };
+      if (!profile.firstName) { ui.ob.error = "Add your first name."; ui.ob.profile = Object.assign({}, ui.ob.profile, profile); renderOnboarding(); return; }
+      ui.ob.profile = Object.assign({}, ui.ob.profile, profile);
+      try { await bridge.call("monitorProfileSave", { profile }); } catch {}
+      obNext();
+    },
+    "ob-finish": el => finishOnboarding(el.dataset.text || ""),
+    "ob-restart": () => { closeModal(); startOnboarding(); },
+    "monitor-intro-ok": () => { S.monitorIntroSeen = true; ui.monFlow = null; save(); closeModal(); },
+    "mon-sso-start": () => startMonitorSso(),
+    "mon-sso-cancel": () => { bridge.call("monitorSsoCancel", {}); ui.monFlow = null; S.monitorIntroSeen = true; save(); closeModal(); },
+    "mon-sso-skip": () => { ui.monFlow = null; S.monitorIntroSeen = true; save(); closeModal(); },
+    "mon-profile-skip": () => { ui.monFlow = null; S.monitorIntroSeen = true; save(); closeModal(); toast("You can add your details any time in Monitor settings"); },
+    "mon-profile-save": async () => {
+      const v = k => { const i = $(`[data-prof="${k}"]`); return i ? i.value.trim() : ""; };
+      const profile = { firstName: v("firstName"), lastName: v("lastName"), departmentId: v("departmentId"), department: v("department"), position: v("position"), roleDescription: v("roleDescription") };
+      if (!profile.firstName) { toast("Add your first name"); return; }
+      let r; try { r = await bridge.call("monitorProfileSave", { profile }); } catch { r = { ok: false }; }
+      ui.monFlow = null; S.monitorIntroSeen = true; save(); closeModal();
+      toast(r && r.ok ? (r.pending ? `Thanks, ${profile.firstName}. Saved on this Mac, sends when ready` : `Thanks, ${profile.firstName}`) : "Couldn't save your profile");
+    },
+    "monitor-edit-profile": () => openMonitorProfile(),
+    "monitor-signout": async () => { if (!confirm("Sign out of Barry Monitor? Activity will be linked to this Mac's username until you sign in again.")) return; ui.monitor = await bridge.call("monitorSignOut", {}); refreshMonitorUI(); },
+    "monitor-save": async el => {
+      const v = k => { const i = $(`[data-mon="${k}"]`); return i ? i.value.trim() : null; };
+      const org = v("org") ?? (ui.monitor && ui.monitor.orgCode) ?? "", user = v("user") ?? (ui.monitor && ui.monitor.username) ?? "", hub = v("hub") ?? (ui.monitor && ui.monitor.hubUrl) ?? "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(org)) { toast("The company code looks like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"); return; }
+      if (!user) { toast("Add your work email or username"); return; }
+      ui.monitor = await bridge.call("monitorSetup", { orgCode: org, username: user, hubUrl: hub });
+      if (el.dataset.intro) { startMonitorSso(); } else refreshMonitorUI();
+    },
+    "monitor-toggle": async () => { ui.monitor = await bridge.call("monitorSetEnabled", { enabled: !(ui.monitor && ui.monitor.enabled) }); refreshMonitorUI(); },
+    "monitor-pause": async el => { ui.monitor = await bridge.call("monitorPause", { minutes: +el.dataset.min }); refreshMonitorUI(); toast(+el.dataset.min ? "Paused for 1 hour" : "Recording again"); },
+    "monitor-allow-ax": () => bridge.call("monitorAllowAccessibility", {}),
+    "monitor-open-log": () => bridge.call("monitorOpenLog", {}),
     "pane-open": el => { if (ui.pane && ui.pane.key === el.dataset.key) closePane(); else { ui.paneSheet = 0; openPane(el.dataset.key); } },
     "pane-close": () => closePane(),
     "pane-view": el => { if (ui.pane) { ui.pane.view = el.dataset.v; renderPane(); } },
@@ -2915,9 +3299,10 @@ Write in the language the person uses.` }],
   }, true);
 
   // ───────────────────────── boot
-  window.barry = { _event: onEvent, openSettings, newChat, openSearch, toggleSidebar };
+  window.barry = { _event: onEvent, _monitor: st => { ui.monitor = st; refreshMonitorUI(); }, openSettings, newChat, openSearch, toggleSidebar };
   if (S.paneW) $("#app").style.setProperty("--pane-w", S.paneW);
   render();
+  Promise.resolve(bridge.call("monitorStatus", {})).then(st => { if (st && st.state) { ui.monitor = st; refreshMonitorUI(); } }).catch(() => {});
   focusComposer();
   loadModels();
 })();

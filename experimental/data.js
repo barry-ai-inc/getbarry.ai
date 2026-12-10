@@ -468,7 +468,7 @@ window.BARRY = {
     observed: 12360, ready: 4200, hourCost: 48, weeks: 46, baselineDay: "day 1 · 16 Nov",
     kinds: [["exec", "Execution", "#26245A", "Rule-based work along a known path"], ["comp", "Comprehension", "#524FC0", "Reading, checking and interpreting"],
       ["crea", "Creation", "#8F8DE2", "Drafting and building new output"], ["deci", "Decision", "#D4D3F5", "Judgement calls with risk and trade-offs"],
-      ["comm", "Communication", "#A1A1AA", "Coordinating and aligning people"]],
+      ["comm", "Communication", "#A79D92", "Coordinating and aligning people"]],
     teams: [["Customer Service", 3890, [38, 24, 14, 9, 15]], ["Finance", 2210, [44, 22, 6, 16, 12]], ["Sales", 2240, [22, 18, 20, 12, 28]],
       ["Operations", 1940, [41, 21, 5, 17, 16]], ["HR", 1460, [26, 16, 12, 18, 28]], ["Engineering", 620, [30, 26, 30, 6, 8]]],
     hidden: [["61%", "of work happens outside the system of record", "Outlook, Excel and Slack carry most of it"],

@@ -18,7 +18,7 @@
   const MODULES = [
     { key: "blueprint", href: "blueprint.html", t: "Blueprint", d: "The map of where AI creates value in your company", img: "assets/art/menu-blueprint.webp", c: "#E8412F" },
     { key: "process", href: "process-intelligence.html", t: "Process Intelligence", d: "How work really flows, measured from observed activity", img: "assets/art/menu-process.webp", c: "#4F86D0" },
-    { key: "environments", href: "rl-environments.html", t: "Test labs", d: "RL environments: your work rebuilt as a safe practice ground for AI agents", img: "assets/art/menu-environments.webp", c: "#C98320" },
+    { key: "environments", href: "rl-environments.html", t: "RL environments", d: "Your work rebuilt as a safe practice ground for AI agents", img: "assets/art/menu-environments.webp", c: "#C98320" },
     { key: "agents", href: "agents.html", t: "Agents", d: "Built from observed work and traced back to it", img: "assets/art/menu-agents.webp", c: "#5E9A55" }
   ];
   const LINKS = isPartner
@@ -39,7 +39,7 @@
     ["sol-discovery", "solution-automation-discovery.html", "Automation discovery", "Find what to automate first, from real work"],
     ["sol-agents", "solution-agentic-ai.html", "Enterprise AI agents", "Agents grounded in how your company works"],
     ["sol-productivity", "solution-productivity.html", "Productivity", "See where the hours go, then get them back"],
-    ["sol-simulation", "solution-rl-environments.html", "AI transition simulation", "Rehearse your AI rollout in test labs"]
+    ["sol-simulation", "solution-rl-environments.html", "AI transition simulation", "Rehearse your AI rollout in RL environments"]
   ];
   const isSol = page === "solutions" || SOLUTIONS.some(x => x[0] === page);
   const isModule = MODULES.some(m => m.key === page);
@@ -64,7 +64,8 @@
             </div>
             <div class="mp-col mp-how">
               <span class="label">How Barry works</span>
-              <a href="index.html#journey"><b>Barry Monitor</b><span>See how work really runs, from metadata only</span></a>
+              <a href="ember.html" class="mp-ember"><b><img src="assets/logos/ember.svg" alt="" width="18" height="18">Barry Ember<em class="mp-new">New</em></b><span>Custom AI trained on your company&rsquo;s data, workflows and processes</span></a>
+              <a href="home-v2.html#app"><b>Barry app and Monitor</b><span>On every laptop. Barry Ember and every leading AI model inside</span></a>
               <a href="how-it-works.html"><b>Knowledge Base</b><span>The rulebook, written from observed work</span></a>
               <a href="rl-environments.html#connect"><b>Connect over MCP</b><span>Your company inside Claude, ChatGPT and Cursor</span>${clientRow()}</a>
               <div class="mp-foot"><a href="trust.html">Trust center ${ARROW}</a><a href="dashboard.html">Live dashboard ${ARROW}</a></div>
@@ -155,12 +156,13 @@
       <div><h5>Solutions</h5><ul>${SOLUTIONS.map(([, h, t]) => `<li><a href="${h}">${t}</a></li>`).join("")}</ul></div>
       <div><h5>Company</h5><ul><li><a href="how-it-works.html">How it works</a></li><li><a href="packages.html">Packages</a></li><li><a href="resources.html">Resources</a></li><li><a href="partners.html">For MSPs and partners</a></li><li><a href="demo.html">Request a demo</a></li></ul></div>
       <div><h5>Trust</h5><ul><li><a href="trust.html#security">Security</a></li><li><a href="trust.html#privacy">Privacy</a></li><li><a href="trust.html#responsible-ai">Responsible AI</a></li><li><a href="trust.html">Trust center</a></li></ul></div>
-      <div><h5>Product</h5><ul><li><a href="dashboard.html">Live dashboard</a></li><li><a href="rl-environments.html#connect">Connect over MCP</a></li><li><a href="dashboard.html">Log in</a></li></ul></div>
+      <div><h5>Product</h5><ul><li><a href="home-v2.html#app">Barry app</a></li><li><a href="ember.html">Barry Ember</a></li><li><a href="dashboard.html">Live dashboard</a></li><li><a href="rl-environments.html#connect">Connect over MCP</a></li><li><a href="dashboard.html">Log in</a></li></ul></div>
     </div>
     <div class="foot-word" aria-hidden="true">Barry<i>.</i></div>
     <div class="foot-base"><span>© ${new Date().getFullYear()} Barry AI Inc. · Experimental concept</span><span>Figures are demonstration data for a sample company. People shown are AI-generated and illustrative.</span></div>
   </div>`;
-  document.body.append(foot);
+  // Pages with their own footer (the V2 home and Ember pages) keep it.
+  if (!document.querySelector("footer.foot")) document.body.append(foot);
 
   /* ── Icons + logos ─────────────────────────────── */
   $$("[data-i]").forEach(el => { el.outerHTML = el.dataset.i === "plus" ? PLUS : icon(el.dataset.i, 18); });

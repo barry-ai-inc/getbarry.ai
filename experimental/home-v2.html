@@ -7,27 +7,11 @@
 <meta name="description" content="Barry finds the work AI can take over, tests agents on a safe copy of it, and runs only the ones that pass.">
 <link rel="icon" href="assets/img/barry-monogram.png">
 <link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="home-v2.css?v=3">
+<link rel="stylesheet" href="tokens.css?v=1">
+  <link rel="stylesheet" href="nav-v2.css?v=1">
+<link rel="stylesheet" href="home-v2.css?v=7">
 </head>
-<body>
-
-<header class="nav">
-  <div class="wrap nav-in">
-    <a class="logo" href="home-v2.html" aria-label="Barry home">Barry<i>.</i></a>
-    <nav class="nav-links" aria-label="Main">
-      <a href="how-it-works.html">Platform</a>
-      <a href="solutions.html">Solutions</a>
-      <a href="trust.html">Trust</a>
-      <a href="packages.html">Pricing</a>
-      <a href="partners.html">Partners</a>
-    </nav>
-    <div class="nav-cta">
-      <a class="link-quiet" href="dashboard.html">Log in</a>
-      <a class="pill pill-line" href="demo.html">Talk to us</a>
-      <a class="pill pill-dark" href="demo.html">Get started</a>
-    </div>
-  </div>
-</header>
+<body data-page="home-v2">
 
 <div class="bar">
   <div class="wrap">Experimental V2 of the Barry home page. <a href="index.html">See the current home page <span aria-hidden="true">→</span></a></div>
@@ -64,6 +48,20 @@
         <li><img src="assets/logos/servicenow.svg" alt="ServiceNow"></li><li><img src="assets/logos/hubspot.svg" alt="HubSpot"></li>
         <li><img src="assets/logos/jira.svg" alt="Jira"></li><li><img src="assets/logos/slack.svg" alt="Slack"></li><li><img src="assets/logos/workday.svg" alt="Workday"></li>
       </ul>
+    </div>
+  </section>
+
+  <!-- The Barry app -->
+  <section class="sec" id="app">
+    <div class="wrap">
+      <h2 class="h2 fx"><span>Meet the Barry app.</span> <br class="br"><span class="soft">The Barry Ember model and every leading AI model inside.</span></h2>
+      <figure class="app-shot fx"><img src="assets/img/barry-app.jpg" alt="The Barry app: a chat with Claude Sonnet 5.5 that wrote an invoice tracker spreadsheet, shown in a preview beside the chat" loading="lazy"></figure>
+      <div class="feat4">
+        <a class="fcard c-paper fx" href="how-it-works.html"><span class="card-k">Barry Monitor, built in</span><h3>Deploy it to every laptop.</h3><p>One install through your device management tool. It maps how work gets done, from app usage only.</p></a>
+        <a class="fcard c-indigo fx d1" href="ember.html"><span class="card-k">Model agnostic</span><h3>Every leading model in one place.</h3><p>Barry Ember, Claude and GPT. Pick one per chat. No lock-in.</p><div class="mchips"><span><img src="assets/logos/ember.svg" alt="">Barry Ember</span><span><img src="assets/logos/claude.svg" alt="">Claude Opus 5.5</span><span><img src="assets/logos/openai.svg" alt="">GPT-5.5</span></div></a>
+        <a class="fcard c-sage fx d2" href="agents.html"><span class="card-k">Files and agents</span><h3>Real work, not just answers.</h3><p>Spreadsheets, documents and agents your whole team can use and share.</p></a>
+        <a class="fcard c-sand fx d3" href="trust.html"><span class="card-k">Safe by default</span><h3>Company data stays in approved tools.</h3><p>Barry Shield checks AI use against your policy. Admins choose the models and connectors.</p></a>
+      </div>
     </div>
   </section>
 
@@ -160,6 +158,20 @@
     </div>
   </section>
 
+  <!-- Barry Ember -->
+  <section class="sec">
+    <div class="wrap">
+      <a class="ember-band fx" href="ember.html">
+        <div class="eb-copy"><span class="card-k">New · Barry Ember v1</span><h2>AI that knows your company.</h2><p>A custom model trained on your company&rsquo;s data, workflows and processes. Full intelligence across the board.</p><span class="pill pill-light">Meet Barry Ember</span></div>
+        <div class="eb-art" aria-hidden="true">
+          <div class="em-picker"><img class="em-mark" src="assets/logos/ember.svg" alt=""><div><b>Barry Ember</b><small>trained on Acme Corp</small></div><span class="em-live">Live</span></div>
+          <div class="em-q">What&rsquo;s our refund approval limit?</div>
+          <div class="em-a"><p><b>€250.</b> Above that, a service lead approves.</p><div class="em-src"><span>Playbook 131</span><span>Process map</span></div></div>
+        </div>
+      </a>
+    </div>
+  </section>
+
   <!-- Bento -->
   <section class="sec">
     <div class="wrap">
@@ -232,6 +244,7 @@
       <h2 class="h2 fx">Questions? Answers.</h2>
       <div class="faq fx d1">
         <details open><summary>What is Barry?</summary><p>Barry helps companies bring in AI agents safely. It finds the work AI can take over, tests agents on a safe copy of that work, and runs only the ones that pass. It comes as two products, Barry Monitor and Barry RL, with Barry Shield on the side.</p></details>
+        <details><summary>What is the Barry app?</summary><p>The app your teams install on their laptops. It includes Barry Monitor, which maps how work gets done, and a workspace to chat with the leading AI models, including Barry Ember, make files and use agents.</p></details>
         <details><summary>What does the sensor record?</summary><p>App and window names, clicks and timing. Window titles can be hashed. It never records screenshots, keystrokes, or email and message content. Results are shown by team, never by person.</p></details>
         <details><summary>What is an RL environment?</summary><p>A safe copy of one of your processes. RL stands for reinforcement learning: agents practise on past cases you choose to share, are graded on every try, and pass only when they match your team. Nothing touches your real systems.</p></details>
         <details><summary>Who builds the agents?</summary><p>Barry builds and runs them from the processes you approve. You can also connect your own agents, such as Claude, ChatGPT or an in-house agent, over MCP.</p></details>
@@ -258,12 +271,15 @@
   <div class="wrap foot-in">
     <div><a class="logo" href="home-v2.html">Barry<i>.</i></a><p>Find the work AI can do. Prove it. Then run it.</p></div>
     <nav aria-label="Footer"><b>Platform</b><a href="blueprint.html">Blueprint</a><a href="process-intelligence.html">Process Intelligence</a><a href="rl-environments.html">RL environments</a><a href="agents.html">Agents</a></nav>
+    <nav aria-label="Products"><b>Products</b><a href="#app">Barry app</a><a href="ember.html">Barry Ember</a><a href="trust.html">Barry Shield</a></nav>
     <nav aria-label="Company"><b>Company</b><a href="how-it-works.html">How it works</a><a href="packages.html">Pricing</a><a href="partners.html">Partners</a><a href="resources.html">Resources</a></nav>
     <nav aria-label="Trust"><b>Trust</b><a href="trust.html">Security</a><a href="trust.html">Privacy</a><a href="dashboard.html">Live dashboard</a></nav>
   </div>
   <div class="wrap foot-base"><span>© 2026 Barry AI Inc. · Experimental concept</span><span>Figures are demonstration data for a sample company.</span></div>
 </footer>
 
+<script src="icons.js?v=16"></script>
+<script src="site.js?v=27"></script>
 <script src="home-v2.js?v=1"></script>
 <script src="version-switch.js?v=4"></script>
 </body>
