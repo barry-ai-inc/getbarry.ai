@@ -1,0 +1,4 @@
+build/
+Config/google-oauth.json
+Config/microsoft-oauth.json
+viz/node_modules/

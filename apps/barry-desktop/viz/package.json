@@ -1,0 +1,18 @@
+{
+  "name": "barry-viz",
+  "private": true,
+  "description": "Bundles Chart.js and React Flow (xyflow) into one offline file for the Barry desktop app.",
+  "scripts": {
+    "build": "esbuild src/viz.jsx --bundle --minify --format=iife --jsx=automatic --target=safari16 --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../web/vendor/viz.js && cp node_modules/@xyflow/react/dist/style.css ../web/vendor/xyflow.css"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.4",
+    "@xyflow/react": "^13.0.3",
+    "chart.js": "^4.6.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
